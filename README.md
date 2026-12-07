@@ -4,7 +4,7 @@ SFTP Manager is a desktop file transfer application I've been working on for my 
 
 I also wanted to work Docker into the project, so I set up a separate SFTP server inside a Debian 13 VM and added some basic container controls to the client.
 
-**Current version:** v0.8.0
+**Current version:** v0.9.6.2 — Hotfix #2
 
 ## What it does
 
@@ -133,3 +133,21 @@ When the workflow succeeds, download `SFTP_Manager_Windows` from the run's Artif
 For a public release, push a version tag such as `v0.8.0`; the workflow creates a GitHub Release with `SFTP_Manager_Windows.zip`.
 
 The ZIP includes `SFTP Manager.exe` and its `_internal` dependencies. Extract the entire folder before launching.
+
+## v0.9.3 test build
+See RELEASE_NOTES_v0.9.3.md for scope and limitations. Start maximized; F11 toggles fullscreen. Windows launcher: run_windows.bat.
+
+## v0.9.4
+Improved documentation on the help.
+
+## v0.9.5
+See RELEASE_NOTES_v0.9.5.md. On macOS use `sh run_linux.sh` with compatible Python/PySide6 installed.
+
+## v0.9.6
+See RELEASE_NOTES_v0.9.6.md. Use the native terminal for critical package upgrades until interactive console testing is complete.
+
+## v0.9.6.1 — Hotfix #1
+Fixed bugs affecting Docker Hub search functionality, initial loading, and window layout.
+
+## v0.9.6.2 — Hotfix #2
+Fixed Docker Hub repository selection and improved image browsing. Enhanced the SSH Console.

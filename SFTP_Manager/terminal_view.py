@@ -1,7 +1,7 @@
 """SSH terminal screen and keyboard bridge for the Remote Console."""
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QFont, QKeyEvent, QTextCursor, QColor
+from PySide6.QtGui import QMovie, QPixmap, QPainter, QFont, QFontDatabase, QKeyEvent, QTextCursor, QColor
 from PySide6.QtWidgets import QPlainTextEdit, QTextEdit
 import pyte
 
@@ -17,12 +17,40 @@ class TerminalView(QPlainTextEdit):
         self.setReadOnly(True)
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.setFont(QFont('Consolas', 11))
+        font=QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont); font.setPointSize(11); font.setStyleHint(QFont.StyleHint.Monospace); font.setFixedPitch(True); self.setFont(font)
         self.screen = pyte.Screen(80, 24)
         self.stream = pyte.Stream(self.screen)
         self.interactive = False
         self._previous_display = None
         self._cursor_visible = True
+
+    def set_wallpaper(self,path,opacity,scaling,animate):
+        old=getattr(self,'wall_movie',None)
+        if old:old.stop(); old.deleteLater()
+        self.wall_movie=None; self.wall_pixmap=QPixmap(path) if path else QPixmap()
+        self.wall_opacity=opacity; self.wall_scaling=scaling
+        if path.lower().endswith('.gif') and animate:
+            self.wall_movie=QMovie(path,parent=self)
+            self.wall_movie.frameChanged.connect(lambda _:self.refresh_wallpaper())
+            self.wall_movie.start()
+        self.refresh_wallpaper()
+
+    def refresh_wallpaper(self):
+        from PySide6.QtGui import QPalette,QBrush
+        movie=getattr(self,'wall_movie',None)
+        pix=movie.currentPixmap() if movie else getattr(self,'wall_pixmap',QPixmap())
+        size=self.viewport().size()
+        if size.isEmpty():return
+        canvas=QPixmap(size); canvas.fill(QColor(getattr(self,'wall_bg','#09070d')))
+        if not pix.isNull():
+            mode={'Fit':Qt.AspectRatioMode.KeepAspectRatio,'Fill':Qt.AspectRatioMode.KeepAspectRatioByExpanding,'Stretch':Qt.AspectRatioMode.IgnoreAspectRatio}[self.wall_scaling]
+            pix=pix.scaled(size,mode,Qt.TransformationMode.SmoothTransformation)
+            painter=QPainter(canvas); painter.setOpacity(self.wall_opacity); painter.drawPixmap((size.width()-pix.width())//2,(size.height()-pix.height())//2,pix); painter.end()
+        palette=self.viewport().palette(); palette.setBrush(QPalette.ColorRole.Base,QBrush(canvas)); self.viewport().setPalette(palette); self.viewport().setAutoFillBackground(True); self.viewport().update()
+
+    def resizeEvent(self,event):
+        super().resizeEvent(event)
+        self.refresh_wallpaper()
 
     def set_interactive(self, enabled):
         self.interactive = bool(enabled)
@@ -88,6 +116,11 @@ class TerminalView(QPlainTextEdit):
         self._cursor_visible = bool(visible)
         self.update_cursor_indicator()
 
+    def focusNextPrevChild(self, next):
+        if self.interactive:
+            self.input_requested.emit("\t" if next else "\x1b[Z"); return True
+        return super().focusNextPrevChild(next)
+
     def keyPressEvent(self, event: QKeyEvent):
         if not self.interactive:
             super().keyPressEvent(event)
@@ -119,7 +152,7 @@ class TerminalView(QPlainTextEdit):
             Qt.Key.Key_PageUp: '\x1b[5~', Qt.Key.Key_PageDown: '\x1b[6~',
             Qt.Key.Key_Return: '\r', Qt.Key.Key_Enter: '\r',
             Qt.Key.Key_Backspace: '\x7f', Qt.Key.Key_Tab: '\t',
-            Qt.Key.Key_Escape: '\x1b',
+            Qt.Key.Key_Escape: '\x1b', Qt.Key.Key_Backtab: '\x1b[Z',
         }
         for index in range(1, 13):
             special[getattr(Qt.Key, f'Key_F{index}')] = (

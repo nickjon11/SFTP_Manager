@@ -16,6 +16,9 @@ import ipaddress
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from collections import deque
 from .terminal_view import TerminalView
+from .deploy import DeployDialog, fingerprint
+from .help_center import show_help
+from .records import show_records
 import paramiko
 from PySide6.QtWidgets import QDialog, QFormLayout, QDialogButtonBox, QFileDialog, QInputDialog
 from pathlib import Path
@@ -37,26 +40,32 @@ def icon(name):
 class ConfirmHostKeyPolicy(paramiko.MissingHostKeyPolicy):
     def __init__(self, parent):self.parent=parent
     def missing_host_key(self,client,hostname,key):
-        fingerprint=':'.join(f'{b:02x}' for b in key.get_fingerprint())
-        result=QMessageBox.question(self.parent,'Unknown server host key',
-            f'First connection to {hostname}\nKey type: {key.get_name()}\nFingerprint (MD5): {fingerprint}\n\nVerify this fingerprint with your server before trusting it.\nTrust and save this host key?',
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No)
+        fp=fingerprint(key)
+        box=QMessageBox(self.parent); box.setWindowTitle('Unknown server host key'); box.setText(
+            f'First connection to {hostname}\nKey type: {key.get_name()}\nFingerprint: {fp}\n\nVerify this fingerprint with your server before trusting it.\nTrust and save this host key?')
+        box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No); box.setDefaultButton(QMessageBox.StandardButton.No)
+        help_button=box.addButton('?',QMessageBox.ButtonRole.HelpRole)
+        from .context_help import fingerprint_text
+        box.setDetailedText(fingerprint_text(key.get_name()))
+        help_button.clicked.connect(lambda: QMessageBox.information(box,'Verify on the SSH server',fingerprint_text(key.get_name())))
+        result=box.exec()
         if result!=QMessageBox.StandardButton.Yes:raise paramiko.SSHException('Host key not trusted')
         client.get_host_keys().add(hostname,key.get_name(),key)
         known=Path.home()/'.ssh'/'known_hosts'
         known.parent.mkdir(parents=True,exist_ok=True)
+        known.touch(mode=0o600,exist_ok=True)
         client.save_host_keys(str(known))
 
 
 class SSHDiscoveryWorker(QThread):
-    """Bounded TCP reachability check for SSH services on the local IPv4 /24."""
-    found = Signal(str, str, int)
+    """Bounded TCP reachability check for SSH services on the local IPv4 subnet."""
+    found = Signal(str, str, int, str)
     completed = Signal(str)
 
-    def __init__(self, port=22, parent=None):
+    def __init__(self, port=22, parent=None, cidr=""):
         super().__init__(parent)
         self.port = port
+        self.cidr = cidr.strip()
         self._cancelled = False
 
     def stop(self):
@@ -67,9 +76,15 @@ class SSHDiscoveryWorker(QThread):
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
                 sock.connect(('192.0.2.1', 80))  # UDP route lookup; no packet sent
                 local_ip = sock.getsockname()[0]
-            network = ipaddress.ip_network(local_ip + '/24', strict=False)
-            addresses = [str(ip) for ip in network.hosts() if str(ip) != local_ip]
-            addresses.insert(0, local_ip)
+            import psutil
+            if self.cidr:
+                network = ipaddress.ip_network(self.cidr, strict=False)
+            else:
+                matches = [a for entries in psutil.net_if_addrs().values() for a in entries if a.family == socket.AF_INET and a.address == local_ip and a.netmask]
+                if not matches: raise ValueError('Cannot detect subnet; enter an authorized CIDR.')
+                network = ipaddress.ip_network(local_ip + '/' + matches[0].netmask, strict=False)
+            if network.version != 4 or network.num_addresses > 4096: raise ValueError('Use an IPv4 range of at most 4096 addresses.')
+            addresses = [str(ip) for ip in network.hosts()]
             def probe(ip):
                 if self._cancelled:
                     return None
@@ -80,13 +95,12 @@ class SSHDiscoveryWorker(QThread):
                             banner = conn.recv(128)
                         except (socket.timeout, OSError):
                             banner = b''
-                        if banner and not banner.startswith(b'SSH-'):
-                            return None
+                        verified = bool(re.search(rb'(?:^|\n)SSH-(?:2\.0|1\.99)-[^\r\n]+', banner))
                     try:
                         name = socket.gethostbyaddr(ip)[0]
                     except (socket.herror, socket.gaierror, OSError):
-                        name = 'SSH server'
-                    return name, ip, self.port
+                        name = 'Unknown'
+                    return name, ip, self.port, "SSH banner verified" if verified else "Port reachable"
                 except OSError:
                     return None
             with ThreadPoolExecutor(max_workers=24) as pool:
@@ -364,7 +378,7 @@ class Manager(QMainWindow):
         self.remote_entries = []
         self.transfer_history = []
         self.connect_worker = None
-        self.setWindowTitle('SFTP Manager v0.8.2 — SFTP Client')
+        self.setWindowTitle('SFTP Manager v0.9.6.2 — SFTP Client')
         self.setWindowIcon(QIcon(str(ASSETS / 'app.ico')))
         self.resize(1440, 900)
         self.setMinimumSize(900, 640)
@@ -380,7 +394,7 @@ class Manager(QMainWindow):
         outer = QVBoxLayout(center)
         outer.setContentsMargins(5, 5, 5, 5)
         outer.setSpacing(5)
-        self.banner = QLabel('  SFTP MANAGER     /     SFTP CLIENT v0.8.2')
+        self.banner = QLabel('  SFTP MANAGER     /     SFTP CLIENT v0.9.6.2')
         self.banner.setObjectName('banner')
         self.banner.setMinimumHeight(36)
         outer.addWidget(self.banner)
@@ -614,28 +628,7 @@ class Manager(QMainWindow):
         layout.addWidget(status_banner)
 
         def show_console_help():
-            help_dialog = QDialog(dialog)
-            help_dialog.setWindowTitle('About Remote Console')
-            help_dialog.setMinimumWidth(460)
-            help_layout = QVBoxLayout(help_dialog)
-            explanation = QLabel(
-                'Remote Console opens an interactive SSH shell on the connected machine.\n\n'
-                'Commands and executables run with your SSH account permissions, '
-                'not on the computer running SFTP Manager.\n\n'
-                'SFTP-only accounts cannot open a shell. Ctrl+C interrupts a running '
-                'command. Disconnecting closes the remote terminal.\n\n'
-                'Uptime measures this console session, not remote system uptime.')
-            explanation.setWordWrap(True)
-            help_layout.addWidget(explanation)
-            footer = QLabel('IT610 Project - Jonathan Lachman')
-            footer.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            footer.setStyleSheet('border-top: 1px solid #74639a; padding-top: 9px;')
-            help_layout.addWidget(footer)
-            close_help = QPushButton('OK')
-            close_help.setAutoDefault(False)
-            close_help.clicked.connect(help_dialog.accept)
-            help_layout.addWidget(close_help, alignment=Qt.AlignmentFlag.AlignRight)
-            help_dialog.exec()
+            show_help(self,'SSH Console')
         help_button.clicked.connect(show_console_help)
 
         appearance_toggle = QToolButton()
@@ -661,15 +654,26 @@ class Manager(QMainWindow):
         blink.setChecked(str(pref.value('console/blink', 'true')).lower() == 'true')
         appearance.addWidget(blink)
         appearance.addStretch()
+        wallpaper_panel=QWidget(); wp=QHBoxLayout(wallpaper_panel)
+        wallpaper=QComboBox(); wallpaper.addItems(['None (Default)','Retro Purple Globe','Custom Wallpaper']); wallpaper.setCurrentText(str(pref.value('console/wallpaper','None (Default)')))
+        custom=[str(pref.value('console/wallpaper_path',''))]; browse=QPushButton('Browse…'); opacity=QSpinBox(); opacity.setRange(0,50); opacity.setSuffix('%'); opacity.setValue(int(pref.value('console/wallpaper_opacity',25)))
+        scaling=QComboBox(); scaling.addItems(['Fit','Fill','Stretch']); scaling.setCurrentText(str(pref.value('console/wallpaper_scaling','Fill')))
+        animate=QCheckBox('Enable animation'); animate.setChecked(str(pref.value('console/wallpaper_animate','true')).lower()=='true'); reset=QPushButton('Restore defaults')
+        for w in (QLabel('Wallpaper:'),wallpaper,browse,QLabel('Opacity:'),opacity,scaling,animate,reset):wp.addWidget(w)
+        for b in (browse,reset):b.setAutoDefault(False)
+        wallpaper_panel.hide()
         appearance_panel.setVisible(False)
         layout.addWidget(appearance_panel)
+        layout.addWidget(wallpaper_panel)
         def toggle_appearance(expanded):
             appearance_panel.setVisible(expanded)
+            wallpaper_panel.setVisible(expanded)
             appearance_toggle.setArrowType(
                 Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow)
         appearance_toggle.toggled.connect(toggle_appearance)
 
         output = TerminalView()
+        output.set_interactive(True)
         layout.addWidget(output, 1)
         row = QHBoxLayout()
         entry = QLineEdit()
@@ -686,6 +690,11 @@ class Manager(QMainWindow):
         row.addWidget(interrupt)
         layout.addLayout(row)
         output.focus_command_requested.connect(entry.setFocus)
+        keys = QHBoxLayout()
+        for label, value in [('Esc','\x1b'),('Tab','\t'),('Shift+Tab','\x1b[Z'),('←','\x1b[D'),('↑','\x1b[A'),('↓','\x1b[B'),('→','\x1b[C'),('Space',' '),('Enter','\r')]:
+            b=QPushButton(label); b.setAutoDefault(False); keys.addWidget(b)
+            b.clicked.connect(lambda checked=False,v=value: output.input_requested.emit(v))
+        layout.insertLayout(layout.count()-1,keys)
 
         palette = {
             'Default (Purple/Black)': ('#09070d', '#f2f2f2', '#49018c'),
@@ -705,8 +714,10 @@ class Manager(QMainWindow):
         def update_appearance():
             bg, fg, accent = palette[theme.currentText()]
             output.setStyleSheet(
-                f'QPlainTextEdit {{ background-color: {bg}; color: {fg}; '
+                f'QPlainTextEdit {{ color: {fg}; '
                 f'border: 3px ridge {accent}; padding: 5px; }}')
+            output.wall_bg=bg
+            apply_wallpaper()
             status.setText(
                 f'  Remote SSH Terminal: {self.connected_user}@{self.connected_host}'
                 '    •    Connected (SSH)')
@@ -722,6 +733,17 @@ class Manager(QMainWindow):
             else:
                 cursor_timer.stop()
                 output.set_cursor_visible(True)
+        def apply_wallpaper(*_):
+            mode=wallpaper.currentText(); path=str(ASSETS/'retro_globe.gif') if mode=='Retro Purple Globe' else custom[0] if mode=='Custom Wallpaper' else ''
+            output.set_wallpaper(path,opacity.value()/100,scaling.currentText(),animate.isChecked())
+            for key,value in [('wallpaper',mode),('wallpaper_path',custom[0]),('wallpaper_opacity',opacity.value()),('wallpaper_scaling',scaling.currentText()),('wallpaper_animate',animate.isChecked())]:pref.setValue('console/'+key,value)
+        def choose_wallpaper():
+            path,_=QFileDialog.getOpenFileName(dialog,'Choose terminal wallpaper','','Images (*.gif *.png *.jpg *.jpeg)')
+            if path:custom[0]=path; wallpaper.setCurrentText('Custom Wallpaper'); apply_wallpaper()
+        def reset_wallpaper():
+            wallpaper.setCurrentIndex(0); opacity.setValue(25); scaling.setCurrentText('Fill'); animate.setChecked(True)
+        browse.clicked.connect(choose_wallpaper); reset.clicked.connect(reset_wallpaper)
+        wallpaper.currentTextChanged.connect(apply_wallpaper); opacity.valueChanged.connect(apply_wallpaper); scaling.currentTextChanged.connect(apply_wallpaper); animate.toggled.connect(apply_wallpaper)
         theme.currentTextChanged.connect(update_appearance)
         blink.toggled.connect(update_appearance)
         update_appearance()
@@ -778,13 +800,29 @@ class Manager(QMainWindow):
 
         timer = QTimer(dialog)
         timer.setInterval(60)
+        import codecs
+        decoder = codecs.getincrementaldecoder("utf-8")("replace")
+        prompt_tail = [""]
+        sensitive = []
         def poll_output():
             try:
                 if channel.recv_ready():
                     chunks = []
                     while channel.recv_ready():
                         chunks.append(channel.recv(65536))
-                    output.feed(b''.join(chunks).decode('utf-8', errors='replace'))
+                    text = decoder.decode(b''.join(chunks))
+                    # Suppress the first response to hidden input, including remote echo.
+                    if sensitive:
+                        for value in sensitive:
+                            text = text.replace(value, '[hidden]')
+                        # Drop response chunk if it may contain a split password echo.
+                        if '\n' not in text: return
+                        text = text.split('\n', 1)[1]
+                        sensitive.clear(); secret.setChecked(False)
+                    prompt_tail[0] = (prompt_tail[0] + text)[-512:]
+                    if re.search(r'(?i)(?:password|passphrase)[^\r\n]{0,150}:\s*$', prompt_tail[0]):
+                        secret.setChecked(True); entry.setFocus()
+                    output.feed(text)
                 if (channel.closed or channel.exit_status_ready() or
                     not self.ssh or not self.ssh.get_transport() or
                     not self.ssh.get_transport().is_active()):
@@ -811,14 +849,19 @@ class Manager(QMainWindow):
         def run_command():
             if channel.closed:
                 return
-            send_input(entry.text() + '\n')
+            if secret.isChecked():
+                sensitive.append(entry.text()) if entry.text() else None
+                prompt_tail[0] = ''
+            send_input(entry.text() + '\r')
             entry.clear()
             entry.setFocus()
 
         def send_interrupt():
+            entry.clear(); prompt_tail[0] = ''; secret.setChecked(False)
             send_input('\x03')
 
         def cleanup(*_):
+            output.set_wallpaper("",0,"Fit",False)
             timer.stop()
             cursor_timer.stop()
             uptime_timer.stop()
@@ -828,7 +871,15 @@ class Manager(QMainWindow):
                 self.console_channel = None
             self.console_dialog = None
 
-        output.input_requested.connect(send_input)
+        def direct_input(value):
+            if secret.isChecked():
+                entry.setFocus()
+                if value == '\r':run_command()
+                elif value.isprintable():entry.insert(value)
+                elif value == '\x7f':entry.backspace()
+                elif value == '\x03':send_interrupt()
+            else:send_input(value)
+        output.input_requested.connect(direct_input)
         entry.returnPressed.connect(run_command)
         send.clicked.connect(run_command)
         interrupt.clicked.connect(send_interrupt)
@@ -836,6 +887,7 @@ class Manager(QMainWindow):
         timer.timeout.connect(poll_output)
         timer.start()
         dialog.show()
+        resize_timer.start()
         entry.setFocus()
 
     def begin_connection_attempt(self):
@@ -892,6 +944,7 @@ class Manager(QMainWindow):
         scan_row.addWidget(refresh_button)
         scan_row.addWidget(scan_port)
         discovery_layout.addLayout(scan_row)
+        scan_range = QLineEdit(); scan_range.setPlaceholderText("Authorized CIDR (blank = detected subnet)"); discovery_layout.addWidget(scan_range)
         results = QTableWidget(0, 4)
         results.setHorizontalHeaderLabels(['Device / Hostname', 'IP Address', 'Port', 'Status'])
         results.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -903,7 +956,7 @@ class Manager(QMainWindow):
         results.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
         discovery_layout.addWidget(results, 1)
         discovery_footer = QHBoxLayout()
-        scan_status = QLabel('Select Scan Network to search your local /24 subnet.')
+        scan_status = QLabel('Select Scan Network to search your detected local subnet.')
         scan_status.setWordWrap(True)
         use_selected = QPushButton('Use Selected')
         use_selected.setEnabled(False)
@@ -913,10 +966,10 @@ class Manager(QMainWindow):
         columns.addWidget(right, 3)
 
         worker_holder = {'worker': None}
-        def add_result(name, ip, ssh_port):
+        def add_result(name, ip, ssh_port, status):
             row = results.rowCount()
             results.insertRow(row)
-            for col, value in enumerate((name, ip, str(ssh_port), 'SSH Available')):
+            for col, value in enumerate((name, ip, str(ssh_port), status)):
                 results.setItem(row, col, QTableWidgetItem(value))
             scan_status.setText(f'{results.rowCount()} reachable SSH server(s) found.')
 
@@ -939,7 +992,7 @@ class Manager(QMainWindow):
             discovery_globe_text.setText('Scanning local network...\nSearching for SSH/SFTP servers...')
             discovery_movie.start()
             discovery_movie.setPaused(False)
-            worker = SSHDiscoveryWorker(scan_port.value(), dlg)
+            worker = SSHDiscoveryWorker(scan_port.value(), dlg, scan_range.text())
             worker_holder['worker'] = worker
             worker.found.connect(add_result)
             worker.completed.connect(scan_done)
@@ -1540,7 +1593,7 @@ class Manager(QMainWindow):
         modebar=QHBoxLayout()
         modebar.addWidget(QLabel('Docker connection:'))
         self.docker_mode=QComboBox()
-        self.docker_mode.addItems(['Local Docker Desktop','Remote Docker (SSH)','Docker Hub (planned)'])
+        self.docker_mode.addItems(['Local Docker Desktop','Remote Docker (SSH)'])
         self.docker_mode.setMinimumWidth(230)
         self.docker_mode.currentIndexChanged.connect(self.docker_mode_changed)
         modebar.addWidget(self.docker_mode)
@@ -1550,16 +1603,12 @@ class Manager(QMainWindow):
         help_button=QPushButton('Help')
         help_button.setToolTip('Docker Quick Start / Help')
         help_button.setFixedWidth(58)
-        help_button.clicked.connect(lambda:QMessageBox.information(
-            self,'Docker quick start',
-            '1. Connect to your Debian SSH server.\n'
-            '2. Click Refresh to list containers.\n'
-            '3. Select a container in the table.\n'
-            '4. Start, Stop, Restart, Logs, Inspect and Stats act on that selection.\n'
-            '5. Double-click a row to view its logs.\n'
-            '6. Use Docker Compose and Volumes tabs for additional tools.\n\n'
-            'Removing a container requires confirmation.'))
+        help_button.clicked.connect(lambda:show_help(self,'Docker Management'))
         modebar.addWidget(help_button)
+        deploy_button=QPushButton("Deploy Server")
+        deploy_button.clicked.connect(self.open_deploy)
+        modebar.addWidget(deploy_button)
+        hub_button=QPushButton("Docker Hub"); hub_button.clicked.connect(self.open_hub); modebar.addWidget(hub_button)
         self.docker_connection_label=QLabel('Local Docker Desktop: not checked')
         modebar.addWidget(self.docker_connection_label,1)
         lay.addLayout(modebar)
@@ -1731,6 +1780,7 @@ class Manager(QMainWindow):
         settings,lay=self.page('Settings','Connection, transfers, security, appearance, and logging')
         lay.addWidget(QLabel('CONNECTION'))
         lay.addWidget(QLabel('Saved host, port, and username are reused in the Connect dialog. Passwords are never saved.'))
+        records_button=QPushButton('Deployment records / Export'); records_button.clicked.connect(lambda:show_records(self)); lay.addWidget(records_button)
         lay.addWidget(QLabel('TRANSFERS'))
         self.overwrite_check=QCheckBox('Confirm before overwriting files')
         self.overwrite_check.setChecked(self.confirm_overwrites)
@@ -1739,6 +1789,7 @@ class Manager(QMainWindow):
         lay.addWidget(QLabel('SECURITY'))
         lay.addWidget(QLabel('SSH host-key verification is always enabled. Unknown keys require approval.'))
         lay.addWidget(QLabel('APPEARANCE'))
+        startup=QComboBox(); startup.addItems(['Maximized','Fullscreen','Normal']); startup.setCurrentText(self.preferences.value('startup_mode','Maximized')); startup.currentTextChanged.connect(lambda value:self.preferences.setValue('startup_mode',value)); lay.addWidget(QLabel('Startup window mode (next launch)')); lay.addWidget(startup)
         self.theme_check=QCheckBox('Dark purple mode')
         self.theme_check.setChecked(self.dark)
         self.theme_check.toggled.connect(self.set_dark)
@@ -1867,7 +1918,7 @@ class Manager(QMainWindow):
          'File':['Connect to Server…','Disconnect','-', 'Upload Files…','Download Files…','New Folder','-','Exit'],
          'Edit':['Cut','Copy','Paste','Rename','Delete','-','Select All','File Properties'],
          'View':['Refresh','-','Large Icons','Small Icons','List View','Details View','-','Toggle Dark / Light Mode','Fullscreen'],
-         'Server':['Server Status','Connection Settings','-','User Management','File Permissions','Transfer Activity','-','Backup Manager','Server Logs','Administration Settings'],
+         'Server':['Deploy New Server…','-','Server Status','Connection Settings','-','User Management','File Permissions','Transfer Activity','-','Backup Manager','Server Logs','Administration Settings'],
          'Help':['Getting Started','User Guide','Keyboard Shortcuts','-','About SFTP Manager']}
         for name,entries in specs.items():
             menu=self.menuBar().addMenu(name)
@@ -1901,19 +1952,33 @@ class Manager(QMainWindow):
         elif name in ('Cut','Copy','Paste'):self.clipboard_action(name)
         elif name in ('List View','Details View'):self.set_file_icon_size(False)
 
+        elif name=='Deploy New Server…':self.open_deploy()
         elif name=='Connection Settings':self.begin_connection_attempt()
-        elif name=='Getting Started':self.help_dialog('Getting Started',GETTING_STARTED)
-        elif name=='User Guide':self.help_dialog('User Guide',USER_GUIDE)
-        elif name=='Keyboard Shortcuts':self.help_dialog('Keyboard Shortcuts',SHORTCUTS)
+        elif name=='Getting Started':show_help(self,'Getting Started')
+        elif name=='User Guide':show_help(self,'Getting Started')
+        elif name=='Keyboard Shortcuts':show_help(self,'Keyboard Shortcuts')
         elif name=='Server Status':self.change_page(0);self.update_storage()
-        elif name=='Server Logs':self.change_page(4)
+        elif name=='Server Logs':
+            from .administration import show_admin
+            show_admin(self, True)
         elif name=='Backup Manager':self.help_dialog('Backup Manager','Automated backup and restore require a separately configured server-side service. This client does not have backup privileges.')
-        elif name=='Administration Settings':self.help_dialog('Administration Settings','Privileged Debian administration is intentionally unavailable through ordinary SFTP. Configure restricted administrative access before enabling it.')
+        elif name=='Administration Settings':
+            from .administration import show_admin
+            show_admin(self)
         elif name=='Docker':self.change_page(5)
         elif name=='User Management':self.change_page(3)
         elif name=='Transfer Activity':self.change_page(2)
-        elif name=='About SFTP Manager':QMessageBox.about(self,'About SFTP Manager','Secure File Transfer Protocol (SFTP) Manager\nSFTP Manager v0.8.2\nIT610 Project - Jonathan Lachman - 2026\nSFTP Client.')
+        elif name=='About SFTP Manager':QMessageBox.about(self,'About SFTP Manager','Secure File Transfer Protocol (SFTP) Manager\nSFTP Manager v0.9.6.2\nIT610 Project - Jonathan Lachman - 2026\nSFTP Client.')
         else:self.demo_action(name)
+
+    def open_deploy(self):
+        from .windows import open_window
+        open_window(self, 'deploy', lambda: DeployDialog(self))
+
+    def open_hub(self):
+        from .windows import open_window
+        from .hub import HubDialog
+        open_window(self, 'hub', lambda: HubDialog(self))
 
     def help_dialog(self,title,body):
         dialog=QDialog(self)
@@ -1960,7 +2025,7 @@ class Manager(QMainWindow):
 
     def docker_test_connection(self):
         if self.docker_mode.currentIndex()==2:
-            QMessageBox.information(self,'Docker Hub','Docker Hub authentication is planned, not implemented in v0.8.2.')
+            QMessageBox.information(self,'Docker Hub','Docker Hub authentication is planned, not implemented in v0.9.0.')
             return
         if self.docker_mode.currentIndex()==1 and not self.ssh:
             QMessageBox.information(self,'Remote Docker','Connect to your SSH server first using the main Connect button.')
@@ -2068,6 +2133,7 @@ class Manager(QMainWindow):
             row_layout.setSpacing(5)
             for button in buttons:
                 row_layout.addWidget(button)
+                button.show()
             row_layout.addStretch(1)
             active_layout.addWidget(row_widget)
 
@@ -2078,6 +2144,15 @@ class Manager(QMainWindow):
              max(100, self.docker_toolbar_widget.contentsRect().width()-8), False),
         ):
             arrange(active_layout, buttons, available, split)
+
+    def _refresh_docker_layout(self):
+        if not hasattr(self, "docker_page") or self.pages.currentWidget() is not self.docker_page:
+            return
+        self.docker_page.layout().activate()
+        self._layout_compact_buttons()
+        self.docker_page.layout().activate()
+        self._update_docker_resolution()
+        self.docker_page.update()
 
     def _update_docker_resolution(self):
         if not hasattr(self, 'docker_resolution_warning'):
@@ -2093,7 +2168,7 @@ class Manager(QMainWindow):
     def eventFilter(self, watched, event):
         if (hasattr(self, 'docker_page') and watched is self.docker_page
                 and event.type() in (QEvent.Type.Resize, QEvent.Type.Show)):
-            QTimer.singleShot(0, self._update_docker_resolution)
+            QTimer.singleShot(0, self._refresh_docker_layout)
         return super().eventFilter(watched, event)
 
     def resizeEvent(self, event):
@@ -2110,7 +2185,7 @@ class Manager(QMainWindow):
         if mode==1 and (not self.ssh or not self.ssh.get_transport() or not self.ssh.get_transport().is_active()):
             self.docker_note.setText('Connect to your remote SSH server first.');return
         if self.docker_worker is not None and self.docker_worker.isRunning():
-            if action!='stats_live':self.docker_note.setText('Docker operation already running; please wait.')
+            if action not in ('stats_live','refresh'):self.docker_note.setText('Docker operation already running; please wait.')
             return
         if action=='refresh':command="docker ps -a --no-trunc --format '{{json .}}'"
         elif action=='create':
@@ -2159,11 +2234,17 @@ class Manager(QMainWindow):
             if action!='stats_live':
                 if action=='refresh':
                     self.docker_connection_label.setText('Connection failed: '+msg[:130])
-                self.docker_output.setPlainText(msg)
+                self._docker_last_error = True
+                if 'permission denied' in msg.lower() and 'docker.sock' in msg.lower():
+                    from .context_help import docker_permission_text
+                    self.docker_output.setPlainText(docker_permission_text(self.connected_user if self.docker_mode.currentIndex()==1 else '')+'\n\nTechnical details:\n'+msg)
+                else:self.docker_output.setPlainText(msg)
                 self.docker_note.setText(f'{action} failed (exit {code})')
                 self.record_event('Docker '+action+' failed: '+msg[:180],'ERROR')
             return
         if action=='refresh':
+            if getattr(self,'_docker_last_error',False):
+                self.docker_output.clear(); self._docker_last_error=False
             try:containers=[json.loads(line) for line in out.splitlines() if line.strip()]
             except ValueError as exc:
                 self.docker_output.setPlainText('Invalid Docker response: '+str(exc));return
@@ -2277,6 +2358,7 @@ class Manager(QMainWindow):
 
     def change_page(self,index):
         self.pages.setCurrentIndex(index)
+        QTimer.singleShot(0, self._refresh_docker_layout)
         if hasattr(self, 'docker_resolution_warning'):
             QTimer.singleShot(0, self._update_docker_resolution)
         for i,b in enumerate(self.nav_buttons):b.setChecked(i==index)
@@ -2371,11 +2453,13 @@ class Manager(QMainWindow):
             QMessageBox.warning(self,'Transfer active','Wait for the transfer to finish before closing.')
             event.ignore()
             return
+        if any(getattr(w,"busy",lambda:False)() for w in list(getattr(self,"_utility_windows",{}).values())+[getattr(self,"_admin_window",None)]):
+            QMessageBox.warning(self,"Operation active","Wait for utility operations to finish before closing."); event.ignore(); return
         self.disconnect_demo()
         event.accept()
 
     def demo_action(self,name):
-        QMessageBox.information(self,'Feature not available',f'{name} is not implemented in v0.8.2.')
+        QMessageBox.information(self,'Feature not available',f'{name} is not implemented in v0.9.0.')
 
 def main():
     if sys.platform == 'win32':
@@ -2389,5 +2473,10 @@ def main():
     app.setApplicationName('SFTP Manager')
     app.setStyle('Fusion')
     window=Manager()
-    window.show()
+    mode=window.preferences.value('startup_mode','Maximized')
+    if mode=='Fullscreen':window.showFullScreen()
+    elif mode=='Normal':window.show()
+    else:window.showMaximized()
+    QTimer.singleShot(0, window._refresh_docker_layout)
+    QTimer.singleShot(150, window._refresh_docker_layout)
     sys.exit(app.exec())

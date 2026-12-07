@@ -1,0 +1,2 @@
+# v0.9.3 RC preview
+Based on the UI Update archive. Adds tabbed Help, persistent favorites, history, startup mode, log search, text export and timed refresh. Preserves prior console and deployment changes. This is an incomplete RC preview: Docker Hub authentication, backup/restore, privileged administration, historical record discovery, full log severity/date filtering, and comprehensive restructuring remain outstanding. No live GUI or server tests were performed in this environment. Client compatibility remains unverified.
