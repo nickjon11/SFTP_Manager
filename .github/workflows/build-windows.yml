@@ -10,6 +10,9 @@ on:
 permissions:
   contents: read
 
+env:
+  APP_VERSION: '0.9.6.2'
+
 jobs:
   build:
     strategy:
@@ -40,14 +43,19 @@ jobs:
           set -euo pipefail
 
           mkdir -p build_src/sftp_manager
+          mkdir -p build_src/docker-sftp-server
 
           cp -R SFTP_Manager/. build_src/sftp_manager/
           cp main.py build_src/main.py
+          cp -R docker-sftp-server/. build_src/docker-sftp-server/
 
           test -f build_src/sftp_manager/__init__.py
           test -f build_src/sftp_manager/app.py
+          test -f build_src/docker-sftp-server/Dockerfile
 
           echo "Application package prepared."
+          echo "Dockerfile verified."
+          echo "Building SFTP Manager v${APP_VERSION}"
 
       - name: Install Linux GUI libraries
         if: matrix.platform == 'linux'
@@ -81,6 +89,8 @@ jobs:
 
           cd build_src
 
+          test -f docker-sftp-server/Dockerfile
+
           python -c "import sftp_manager.app; print('Application import successful')"
 
       # Windows
@@ -97,18 +107,27 @@ jobs:
             --windowed `
             --name "SFTP Manager" `
             --add-data "sftp_manager/assets;sftp_manager/assets" `
+            --add-data "docker-sftp-server;docker-sftp-server" `
             --collect-all cryptography `
             --collect-all cffi `
             --collect-all paramiko `
             main.py
 
+          if ($LASTEXITCODE -ne 0) {
+            throw "PyInstaller build failed"
+          }
+
           if (!(Test-Path "dist/SFTP Manager/SFTP Manager.exe")) {
             throw "Windows executable not found"
           }
 
+          if (!(Test-Path "dist/SFTP Manager/_internal/docker-sftp-server/Dockerfile")) {
+            throw "Bundled Dockerfile not found"
+          }
+
           Compress-Archive `
             -Path "dist/SFTP Manager" `
-            -DestinationPath "../SFTP_Manager_v0.8.0_Windows.zip"
+            -DestinationPath "../SFTP_Manager_v$($env:APP_VERSION)_Windows.zip"
 
       # macOS Intel
       - name: Build macOS
@@ -126,12 +145,14 @@ jobs:
             --windowed \
             --name "SFTP Manager" \
             --add-data "sftp_manager/assets:sftp_manager/assets" \
+            --add-data "docker-sftp-server:docker-sftp-server" \
             --collect-all cryptography \
             --collect-all cffi \
             --collect-all paramiko \
             main.py
 
           test -d "dist/SFTP Manager.app"
+          test -f "dist/SFTP Manager.app/Contents/Resources/docker-sftp-server/Dockerfile"
 
           mkdir -p dmg-content
           cp -R "dist/SFTP Manager.app" dmg-content/
@@ -141,7 +162,7 @@ jobs:
             -volname "SFTP Manager" \
             -srcfolder dmg-content \
             -format UDZO \
-            "../SFTP_Manager_v0.8.0_macOS_Intel.dmg"
+            "../SFTP_Manager_v${APP_VERSION}_macOS_Intel.dmg"
 
       # Debian / Ubuntu x86-64
       - name: Build Debian package
@@ -159,12 +180,14 @@ jobs:
             --windowed \
             --name sftp-manager \
             --add-data "sftp_manager/assets:sftp_manager/assets" \
+            --add-data "docker-sftp-server:docker-sftp-server" \
             --collect-all cryptography \
             --collect-all cffi \
             --collect-all paramiko \
             main.py
 
           test -x dist/sftp-manager/sftp-manager
+          test -f dist/sftp-manager/_internal/docker-sftp-server/Dockerfile
 
           mkdir -p pkg/DEBIAN
           mkdir -p pkg/opt/sftp-manager
@@ -173,9 +196,9 @@ jobs:
 
           cp -a dist/sftp-manager/. pkg/opt/sftp-manager/
 
-          cat > pkg/DEBIAN/control <<'EOF'
+          cat > pkg/DEBIAN/control <<EOF
           Package: sftp-manager
-          Version: 0.8.0
+          Version: ${APP_VERSION}
           Section: net
           Priority: optional
           Architecture: amd64
@@ -201,7 +224,7 @@ jobs:
           EOF
 
           dpkg-deb --build --root-owner-group \
-            pkg ../SFTP_Manager_v0.8.0_Linux_amd64.deb
+            pkg "../SFTP_Manager_v${APP_VERSION}_Linux_amd64.deb"
 
       # Upload Windows artifact
       - name: Upload Windows
@@ -209,7 +232,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: windows-client
-          path: SFTP_Manager_v0.8.0_Windows.zip
+          path: SFTP_Manager_v${{ env.APP_VERSION }}_Windows.zip
           if-no-files-found: error
 
       # Upload macOS artifact
@@ -218,7 +241,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: macos-client
-          path: SFTP_Manager_v0.8.0_macOS_Intel.dmg
+          path: SFTP_Manager_v${{ env.APP_VERSION }}_macOS_Intel.dmg
           if-no-files-found: error
 
       # Upload Linux artifact
@@ -227,5 +250,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: linux-client
-          path: SFTP_Manager_v0.8.0_Linux_amd64.deb
+          path: SFTP_Manager_v${{ env.APP_VERSION }}_Linux_amd64.deb
           if-no-files-found: error
