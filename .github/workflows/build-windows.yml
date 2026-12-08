@@ -79,6 +79,31 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
 
+      # macOS OpenSSL dependency correction
+      - name: Correct macOS cryptography dependencies
+        if: matrix.platform == 'macos'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python -m pip install \
+            --upgrade \
+            --force-reinstall \
+            --no-cache-dir \
+            --only-binary=:all: \
+            cryptography
+
+          python -m pip install --upgrade \
+            pyinstaller \
+            pyinstaller-hooks-contrib
+
+          python -m pip check
+
+          python -c "import ssl; print('Python OpenSSL:', ssl.OPENSSL_VERSION)"
+          python -c "import cryptography; print('Cryptography:', cryptography.__version__)"
+          python -c "from cryptography.hazmat.backends.openssl.backend import backend; print('Cryptography OpenSSL:', backend.openssl_version_text())"
+          python -c "import paramiko; print('Paramiko:', paramiko.__version__)"
+
       - name: Check Python source
         run: python -m compileall -q build_src
 
@@ -146,13 +171,54 @@ jobs:
             --name "SFTP Manager" \
             --add-data "sftp_manager/assets:sftp_manager/assets" \
             --add-data "docker-sftp-server:docker-sftp-server" \
-            --collect-all cryptography \
-            --collect-all cffi \
-            --collect-all paramiko \
             main.py
 
           test -d "dist/SFTP Manager.app"
           test -f "dist/SFTP Manager.app/Contents/Resources/docker-sftp-server/Dockerfile"
+
+      # Test compiled macOS application
+      - name: Verify compiled macOS application
+        if: matrix.platform == 'macos'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          cd build_src
+
+          APP="dist/SFTP Manager.app/Contents/MacOS/SFTP Manager"
+
+          test -x "$APP"
+
+          echo "Testing compiled macOS application..."
+
+          QT_QPA_PLATFORM=offscreen "$APP" > macos-startup.log 2>&1 &
+          APP_PID=$!
+
+          trap 'kill "$APP_PID" 2>/dev/null || true' EXIT
+
+          sleep 15
+
+          if ! kill -0 "$APP_PID" 2>/dev/null; then
+            echo "macOS application exited during startup."
+            cat macos-startup.log
+            exit 1
+          fi
+
+          echo "Application remained running during startup test."
+
+          kill "$APP_PID" 2>/dev/null || true
+          wait "$APP_PID" 2>/dev/null || true
+
+          cat macos-startup.log
+
+      # Create macOS DMG
+      - name: Package macOS DMG
+        if: matrix.platform == 'macos'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          cd build_src
 
           mkdir -p dmg-content
           cp -R "dist/SFTP Manager.app" dmg-content/
