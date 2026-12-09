@@ -97,7 +97,8 @@ class DeployWorker(QThread):
                     if created: run('docker rm -f '+name,privileged=True,quiet=True)
                     if volume: run('docker volume rm '+vol,privileged=True,quiet=True)
                 except Exception:self.log.emit('Automatic cleanup incomplete; inspect Docker manually.')
-            self.result.emit(False,str(exc))
+            from .trusted_hosts import mismatch_text
+            self.result.emit(False,mismatch_text(exc))
         finally:
             if ssh:ssh.close()
 
@@ -109,7 +110,7 @@ class DeployDialog(QDialog):
         h=QHBoxLayout(header); icon=QLabel(); icon.setPixmap(QIcon(str(Path(__file__).parent/'assets'/'server.png')).pixmap(40,40)); h.addWidget(icon)
         titles=QVBoxLayout(); title=QLabel('Deploy New Server — v0.9.3'); title.setStyleSheet('font-size:19px;font-weight:bold;'); titles.addWidget(title); titles.addWidget(QLabel('Debian / Ubuntu  |  SSH → Docker → SFTP')); h.addLayout(titles,1)
         scan=QPushButton('Scan'); scan.clicked.connect(self.scan); h.addWidget(scan)
-        help_button=QPushButton('Help'); help_button.clicked.connect(self.help); h.addWidget(help_button); layout.addWidget(header)
+        header_help_button=QPushButton('Help'); header_help_button.clicked.connect(self.help); h.addWidget(header_help_button); layout.addWidget(header)
         self.observed=None; self.observed_endpoint=None; self.checklist=None; self.mode=None
         scroll=QScrollArea(); scroll.setWidgetResizable(True); body=QWidget(); content=QVBoxLayout(body); content.setContentsMargins(4,4,4,4); scroll.setWidget(body); layout.addWidget(scroll,3)
         self.fields={}

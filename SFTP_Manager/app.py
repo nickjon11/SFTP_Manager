@@ -7,6 +7,8 @@ import datetime
 import time
 import threading
 import json
+import uuid
+import errno
 import re
 import shlex
 import subprocess
@@ -16,9 +18,11 @@ import ipaddress
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from collections import deque
 from .terminal_view import TerminalView
+from .dual import DeviceTable, RelayController
 from .deploy import DeployDialog, fingerprint
 from .help_center import show_help
 from .records import show_records
+from .trusted_hosts import connection_error, mismatch_text
 import paramiko
 from PySide6.QtWidgets import QDialog, QFormLayout, QDialogButtonBox, QFileDialog, QInputDialog
 from pathlib import Path
@@ -26,13 +30,13 @@ from PySide6.QtCore import Qt, QSize, QEvent, QTimer, QDateTime, QThread, Signal
 from PySide6.QtGui import QAction, QIcon, QMovie, QFont, QPainter, QColor, QPen, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
  QLabel, QPushButton, QFrame, QStackedWidget, QTableWidget, QTableWidgetItem,
- QHeaderView, QMessageBox, QLineEdit, QAbstractItemView, QCheckBox, QProgressBar, QComboBox, QTextBrowser, QPlainTextEdit, QTabWidget, QGroupBox, QSpinBox, QScrollArea, QSplitter, QGridLayout, QSizePolicy, QTextEdit, QToolButton, QLayout)
+ QHeaderView, QMessageBox, QLineEdit, QAbstractItemView, QCheckBox, QProgressBar, QComboBox, QTextBrowser, QPlainTextEdit, QTabWidget, QGroupBox, QSpinBox, QScrollArea, QSplitter, QGridLayout, QSizePolicy, QTextEdit, QToolButton, QLayout, QMenu)
 
 
 HERE = Path(__file__).resolve().parent
 ASSETS = HERE / 'assets'
-PAGES = ['Dashboard', 'My Files', 'Transfers', 'Users', 'Activity', 'Docker', 'Settings']
-PAGE_ICONS = ['computer', 'folder', 'network', 'users', 'activity', 'docker', 'settings']
+PAGES = ['Dashboard', 'Server Manager', 'My Files', 'Server Transfer', 'Users', 'Activity', 'Docker', 'Settings']
+PAGE_ICONS = ['computer', 'server', 'folder', 'network', 'users', 'activity', 'docker_hub', 'settings']
 
 def icon(name):
     return QIcon(str(ASSETS / (name + '.png')))
@@ -174,7 +178,7 @@ class DockerSparkline(QWidget):
         p.end()
 
 class TransferWorker(QThread):
-    progress = Signal(int,int)
+    progress = Signal(object,object)
     completed = Signal(str)
     failed = Signal(str)
     def __init__(self, ssh, direction, source, target, parent=None):
@@ -183,6 +187,9 @@ class TransferWorker(QThread):
         self.pause_event=threading.Event()
         self.cancel_event=threading.Event()
         self.created_new=False
+        self.lost=False
+        self.temp_path=posixpath.join(posixpath.dirname(target), ".sftp-manager-"+uuid.uuid4().hex+".part") if direction=="Upload" else None
+        self.cleanup_pending=False
     def run(self):
         channel=None
         try:
@@ -193,22 +200,42 @@ class TransferWorker(QThread):
                 if self.cancel_event.is_set():
                     raise InterruptedError('Transfer cancelled')
                 self.progress.emit(current,total)
+            channel.get_channel().settimeout(60)
             if self.direction=='Upload':
+                self.cleanup_pending=True
+                with channel.open(self.temp_path,'wx') as remote, open(self.source,'rb') as local:
+                    total=os.fstat(local.fileno()).st_size
+                    current=0
+                    while True:
+                        callback(current,total)
+                        data=local.read(256*1024)
+                        if not data:break
+                        remote.write(data); current+=len(data)
+                if channel.stat(self.temp_path).st_size!=total:raise IOError('Remote size verification failed')
+                callback(current,total)
                 try:channel.stat(self.target)
-                except IOError:self.created_new=True
-                channel.put(self.source,self.target,callback=callback)
+                except IOError as exc:
+                    if exc.errno!=errno.ENOENT:raise
+                    channel.rename(self.temp_path,self.target)
+                else:channel.posix_rename(self.temp_path,self.target)
+                self.cleanup_pending=False
             else:
                 self.created_new=not os.path.exists(self.target)
                 channel.get(self.source,self.target,callback=callback)
-            if self.cancel_event.is_set():raise InterruptedError('Transfer cancelled')
+                if self.cancel_event.is_set():raise InterruptedError('Transfer cancelled')
             self.completed.emit(self.target)
         except Exception as exc:
-            if self.cancel_event.is_set() and self.created_new:
-                try:
-                    if self.direction=='Upload' and channel:channel.remove(self.target)
-                    elif self.direction=='Download' and os.path.isfile(self.target):os.remove(self.target)
+            transport=self.ssh.get_transport()
+            lost=self.lost or not transport or not transport.is_active() or isinstance(exc,(EOFError,ConnectionError))
+            if self.cleanup_pending and channel:
+                try:channel.remove(self.temp_path); self.cleanup_pending=False
+                except IOError as cleanup:
+                    if cleanup.errno==errno.ENOENT:self.cleanup_pending=False
                 except Exception:pass
-            self.failed.emit('Cancelled' if self.cancel_event.is_set() else str(exc))
+            if self.direction=='Download' and self.created_new:
+                try:os.remove(self.target)
+                except OSError:pass
+            self.failed.emit('Connection lost during transfer.' if lost else ('Cancelled' if self.cancel_event.is_set() else (str(exc).strip() or type(exc).__name__)))
         finally:
             if channel:
                 try:channel.close()
@@ -341,8 +368,11 @@ The following built-in shortcuts are available in this version:
 """
 
 class Manager(QMainWindow):
-    def __init__(self):
+    def __init__(self, primary=None):
         super().__init__()
+        self.primary=primary
+        self.secondary=None
+        self.dual_widgets=[]
         self.preferences = QSettings('IT610', 'SFTP Manager')
         self.dark = self.preferences.value('dark_mode', False, type=bool)
         self.confirm_overwrites = self.preferences.value('confirm_overwrites', True, type=bool)
@@ -378,14 +408,14 @@ class Manager(QMainWindow):
         self.remote_entries = []
         self.transfer_history = []
         self.connect_worker = None
-        self.setWindowTitle('SFTP Manager v0.9.6.2 — SFTP Client')
+        self.setWindowTitle('SFTP Manager v0.9.8.4 — SFTP Client')
         self.setWindowIcon(QIcon(str(ASSETS / 'app.ico')))
         self.resize(1440, 900)
-        self.setMinimumSize(900, 640)
+        self.setMinimumSize(1100, 740)
         self.make_ui()
         self.make_menus()
         self.apply_theme()
-        self.change_page(1)
+        self.change_page(2)
         self.record_event('Application started')
 
     def make_ui(self):
@@ -394,7 +424,7 @@ class Manager(QMainWindow):
         outer = QVBoxLayout(center)
         outer.setContentsMargins(5, 5, 5, 5)
         outer.setSpacing(5)
-        self.banner = QLabel('  SFTP MANAGER     /     SFTP CLIENT v0.9.6.2')
+        self.banner = QLabel('  SFTP MANAGER     /     SFTP CLIENT v0.9.8.4')
         self.banner.setObjectName('banner')
         self.banner.setMinimumHeight(36)
         outer.addWidget(self.banner)
@@ -409,6 +439,7 @@ class Manager(QMainWindow):
                            ('Search','search'), ('Users','users'), ('Console','console_prompt'), ('Settings','settings')]:
             self.top_tools.append(self.tool_button(tools, title, ico))
         tools.addStretch(1)
+        self.console2_button=QPushButton('Console 2'); self.console2_button.setObjectName('toolButton'); self.console2_button.setIcon(icon('console_prompt')); self.console2_button.setIconSize(QSize(38,38)); self.console2_button.setMinimumWidth(52); self.console2_button.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Preferred); self.console2_button.clicked.connect(lambda: self.secondary.open_console() if self.secondary and self.secondary.ssh else None); tools.insertWidget(7,self.console2_button); self.console2_button.hide()
         self.connect_button = self.tool_button(tools, 'Connect', 'connect')
         self.disconnect_button = self.tool_button(tools, 'Disconnect', 'disconnect')
         self.disconnect_button.setEnabled(False)
@@ -433,9 +464,16 @@ class Manager(QMainWindow):
         self.globe_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         globe_layout.addWidget(self.globe_label)
         tools.addWidget(self.globe_indicator)
+        self.globe2_indicator=QFrame(); self.globe2_indicator.setObjectName('globeIndicator'); self.globe2_indicator.setFixedWidth(66)
+        gl=QVBoxLayout(self.globe2_indicator); gl.setContentsMargins(3,4,3,3); gl.setSpacing(1)
+        image=QLabel(); image.setAlignment(Qt.AlignmentFlag.AlignCenter); image.setFixedHeight(43)
+        self.globe2_movie=QMovie(str(ASSETS/'globe.gif'),parent=self); self.globe2_movie.setScaledSize(QSize(38,38)); image.setMovie(self.globe2_movie); self.globe2_movie.start(); self.globe2_movie.setPaused(True); gl.addWidget(image)
+        self.globe2_label=QLabel('OFFLINE'); self.globe2_label.setObjectName('globeLabel'); self.globe2_label.setAlignment(Qt.AlignmentFlag.AlignCenter); gl.addWidget(self.globe2_label)
+        tools.addWidget(self.globe2_indicator); self.globe2_indicator.hide()
         self.connection_timer = QTimer(self)
         self.connection_timer.setSingleShot(True)
         self.connection_timer.timeout.connect(self.end_connection_attempt)
+        self.active_monitor=QTimer(self); self.active_monitor.timeout.connect(self.monitor_connection); self.active_monitor.start(5000)
         outer.addWidget(toolbar)
         middle = QHBoxLayout()
         middle.setSpacing(5)
@@ -468,7 +506,7 @@ class Manager(QMainWindow):
         refresh_layout.setSpacing(4)
         self.docker_interval=QComboBox()
         self.docker_interval.addItems(['Off','3 seconds','5 seconds','10 seconds'])
-        self.docker_interval.setCurrentIndex(1)
+        self.docker_interval.setCurrentIndex(max(0,self.docker_interval.findText(self.preferences.value("docker_refresh","3 seconds"))))
         self.docker_interval.currentIndexChanged.connect(self.docker_monitor_interval)
         refresh_layout.addWidget(QLabel('Docker Auto-Refresh'))
         refresh_layout.addWidget(self.docker_interval)
@@ -523,6 +561,7 @@ class Manager(QMainWindow):
         sidebar_scroll.setWidget(sidebar)
         sidebar_scroll.setWidgetResizable(True)
         sidebar_scroll.setFixedWidth(252)
+        self.sidebar_scroll=sidebar_scroll
         sidebar_scroll.setFrameShape(QFrame.Shape.NoFrame)
         sidebar_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         sidebar_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
@@ -564,19 +603,71 @@ class Manager(QMainWindow):
         return btn
 
     def toolbar_action(self,name):
-        if name=='Connect':self.begin_connection_attempt()
-        elif name=='Disconnect':self.disconnect_demo()
-        elif name=='Settings':self.change_page(6)
-        elif name=='Users':self.change_page(3)
+        if name=='Connect':
+            if self.dual_widgets and self.ssh: self.disconnect_demo()
+            else: self.begin_connection_attempt()
+        elif name=='Disconnect':
+            if self.dual_widgets: self.disconnect_secondary()
+            else: self.disconnect_demo()
+        elif name=='Settings':self.change_page(7)
+        elif name=='Users':self.change_page(4)
         elif name=='Console':self.open_console()
         elif name=='Search':
-            self.change_page(1)
+            self.change_page(2)
             self.search.setFocus()
-        elif name=='Upload':self.upload_file()
-        elif name=='Download':self.download_file()
-        elif name=='New Folder':self.new_folder()
-        elif name=='Permissions':self.show_permissions()
+        elif name=='Upload':self.choose_file_device('upload_file')
+        elif name=='Download':self.download_selected_devices()
+        elif name=='New Folder':self.choose_file_device('new_folder')
+        elif name=='Permissions':self.permissions_devices()
         else:self.demo_action(name)
+
+    def update_download_button(self):
+        devices=self.connected_devices()
+        self.top_tools[1].setEnabled(len(devices)<2 or any(m.file_table.selectionModel().selectedRows() for m in devices))
+
+    def connected_devices(self):
+        return [m for m in (self,self.secondary) if m and m.sftp]
+
+    def choose_file_device(self, action):
+        devices=self.connected_devices()
+        if len(devices)<2:
+            return getattr(devices[0] if devices else self,action)()
+        names=[f'Device {i+1} — {m.device_display_name()} ({m.connected_host})' for i,m in enumerate(devices)]
+        name,ok=QInputDialog.getItem(self,'Select Device','Choose the destination device:',names,0,False)
+        if ok and name in names:
+            m=devices[names.index(name)]
+            if m.sftp:getattr(m,action)()
+
+    def download_selected_devices(self):
+        devices=self.connected_devices()
+        if len(devices)<2:return (devices[0] if devices else self).download_file()
+        jobs=[]
+        for m in devices:
+            for idx in m.file_table.selectionModel().selectedRows():
+                item=m.file_table.item(idx.row(),0)
+                if not item:continue
+                name=item.data(Qt.ItemDataRole.UserRole)
+                if any(e.filename==name and stat.S_ISREG(e.st_mode) for e in m.remote_entries):jobs.append((m,m.ssh,m.remote_path,name))
+        if not jobs:return
+        reserved=set()
+        for m,ssh,path,name in jobs:
+            dest,_=QFileDialog.getSaveFileName(self,'Download from '+m.device_display_name(),name)
+            if not dest:continue
+            key=os.path.normcase(os.path.abspath(dest))
+            if key in reserved or os.path.exists(dest):
+                QMessageBox.warning(self,'Destination exists','Choose a different destination to avoid overwriting a file.');continue
+            if m.ssh is not ssh:continue
+            reserved.add(key);m.start_transfer('Download',posixpath.join(path,name),dest,name)
+
+    def permissions_devices(self):
+        devices=self.connected_devices()
+        if len(devices)<2:return (devices[0] if devices else self).show_permissions()
+        dialog=QDialog(self);dialog.setWindowTitle('File Permissions — Connected Devices');layout=QHBoxLayout(dialog)
+        for m in devices:
+            panel=QGroupBox(m.device_display_name());col=QVBoxLayout(panel);layout.addWidget(panel)
+            name=m.selected_remote();col.addWidget(QLabel(name or 'Select a file or folder first.'))
+            button=QPushButton('View / Edit Permissions');button.setEnabled(bool(name));button.clicked.connect(lambda checked=False,owner=m:owner.show_permissions());col.addWidget(button)
+        dialog.exec()
 
     def open_console(self):
         transport = self.ssh.get_transport() if self.ssh else None
@@ -590,7 +681,7 @@ class Manager(QMainWindow):
             return
 
         dialog = QDialog(self)
-        dialog.setWindowTitle('SFTP Manager — Remote Console')
+        dialog.setWindowTitle('SFTP Manager — '+('Console 2' if self.primary else 'Console 1' if self.secondary and self.secondary.ssh else 'Remote Console')+' — '+self.connected_host)
         dialog.resize(1180, 780)
         dialog.setMinimumSize(700, 460)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
@@ -655,7 +746,7 @@ class Manager(QMainWindow):
         appearance.addWidget(blink)
         appearance.addStretch()
         wallpaper_panel=QWidget(); wp=QHBoxLayout(wallpaper_panel)
-        wallpaper=QComboBox(); wallpaper.addItems(['None (Default)','Retro Purple Globe','Custom Wallpaper']); wallpaper.setCurrentText(str(pref.value('console/wallpaper','None (Default)')))
+        wallpaper=QComboBox(); wallpaper.addItems(['None (Default)','Custom Wallpaper']); wallpaper.setCurrentText(str(pref.value('console/wallpaper','None (Default)')))
         custom=[str(pref.value('console/wallpaper_path',''))]; browse=QPushButton('Browse…'); opacity=QSpinBox(); opacity.setRange(0,50); opacity.setSuffix('%'); opacity.setValue(int(pref.value('console/wallpaper_opacity',25)))
         scaling=QComboBox(); scaling.addItems(['Fit','Fill','Stretch']); scaling.setCurrentText(str(pref.value('console/wallpaper_scaling','Fill')))
         animate=QCheckBox('Enable animation'); animate.setChecked(str(pref.value('console/wallpaper_animate','true')).lower()=='true'); reset=QPushButton('Restore defaults')
@@ -734,7 +825,7 @@ class Manager(QMainWindow):
                 cursor_timer.stop()
                 output.set_cursor_visible(True)
         def apply_wallpaper(*_):
-            mode=wallpaper.currentText(); path=str(ASSETS/'retro_globe.gif') if mode=='Retro Purple Globe' else custom[0] if mode=='Custom Wallpaper' else ''
+            mode=wallpaper.currentText(); path=custom[0] if mode=='Custom Wallpaper' else ''
             output.set_wallpaper(path,opacity.value()/100,scaling.currentText(),animate.isChecked())
             for key,value in [('wallpaper',mode),('wallpaper_path',custom[0]),('wallpaper_opacity',opacity.value()),('wallpaper_scaling',scaling.currentText()),('wallpaper_animate',animate.isChecked())]:pref.setValue('console/'+key,value)
         def choose_wallpaper():
@@ -890,9 +981,190 @@ class Manager(QMainWindow):
         resize_timer.start()
         entry.setFocus()
 
-    def begin_connection_attempt(self):
-        if self.sftp:
-            QMessageBox.information(self, 'Connected', 'Already connected. Disconnect first to change servers.')
+    def collect_device(self,client,host,port):
+        _,out,_=client.exec_command("hostname; uname -srm; cat /etc/os-release; lscpu | grep -E 'Model name|^CPU'; free -h; lsblk -o NAME,SIZE,TYPE; lspci | grep -Ei 'VGA|3D|Display'; uptime; docker --version",timeout=8)
+        info=out.read(24000).decode('utf-8','replace').strip()
+        if not info:raise ValueError('No device information returned.')
+        self.server_manager.cache_device(host,port,info)
+
+    def connect_saved(self,p,mode):
+        kind='sftp' if mode=='sftp' else 'ssh'; host=p['host']; port=p[kind+'_port']; user=p[kind+'_user']
+        same=self.ssh and self.connected_host==f'{host}:{port}' and self.connected_user==user and self.ssh.get_transport() and self.ssh.get_transport().is_active()
+        client=self.ssh if same else None
+        temporary=mode=='info' and not same
+        try:
+            if not same:
+                if self.ssh and not temporary:
+                    if QMessageBox.question(self,'Switch connection','Disconnect the current session and connect to the saved server?')!=QMessageBox.StandardButton.Yes:return
+                    self.disconnect_demo()
+                    if self.ssh:return
+                password,ok=QInputDialog.getText(self,'Connect to '+p['name'],f'{user}@{host}:{port} — Password:',QLineEdit.EchoMode.Password)
+                if not ok:return
+                client=paramiko.SSHClient(); client.load_system_host_keys()
+                try:client.load_host_keys(str(Path.home()/'.ssh'/'known_hosts'))
+                except OSError:pass
+                client.set_missing_host_key_policy(ConfirmHostKeyPolicy(self))
+                client.connect(host,port=port,username=user,password=password,timeout=7,auth_timeout=7,banner_timeout=7,look_for_keys=False,allow_agent=False)
+            if mode=='info':
+                self.collect_device(client,host,port); return
+            if mode=='sftp' and (not same or not self.sftp):self.sftp=client.open_sftp(); self.remote_path=self.sftp.normalize('.')
+            self.ssh=client; client.get_transport().set_keepalive(5); self.connected_host=f'{host}:{port}'; self.connected_user=user
+            self.globe_label.setText('ONLINE'); self.connect_button.setEnabled(self.primary is None); self.disconnect_button.setEnabled(True); self.server_note.setText(f'  {host}:{port}\n  Connected as {user}')
+            self.server_manager.register(host,port,user,mode,p)
+            if mode!='sftp':
+                try:self.collect_device(client,host,port)
+                except Exception as exc:self.record_event('Device information unavailable: '+str(exc),'ERROR')
+            if mode=='sftp':self.cleanup_uploads(); self.refresh_remote(); self.change_page(2)
+            elif mode=='ssh':self.open_console()
+            elif mode=='docker':self.change_page(6); self.docker_mode.setCurrentIndex(1); self.docker_action('refresh')
+            self.update_dashboard()
+        except Exception as exc:
+            if client and not same and client is not self.ssh:client.close()
+            connection_error(self,'Connection failed',exc,'\nCheck saved address, port and credentials. If the endpoint changed, use Network Discovery and verify its fingerprint before editing the profile.')
+        finally:
+            if temporary and client:client.close()
+
+    def cleanup_identity(self):
+        return [self.connected_host,self.connected_user,self.ssh.get_transport().get_remote_server_key().get_base64()]
+
+    def cleanup_uploads(self):
+        if not self.sftp:return
+        identity=self.cleanup_identity()
+        records=json.loads(self.preferences.value('pending_upload_cleanup','[]'))
+        remaining=[]
+        for record in records:
+            if record['identity']!=identity:remaining.append(record); continue
+            path=record['path']
+            if not re.fullmatch(r'\.sftp-manager-[0-9a-f]{32}\.part',posixpath.basename(path)):continue
+            try:self.sftp.remove(path)
+            except IOError as exc:
+                if exc.errno!=errno.ENOENT:remaining.append(record); continue
+            except Exception:remaining.append(record); continue
+            self.record_event('Incomplete upload cleaned: '+path)
+        self.preferences.setValue('pending_upload_cleanup',json.dumps(remaining)); self.preferences.sync()
+
+    def duplicate_endpoint(self,host,port):
+        peer=self.primary or self.secondary
+        if not peer or not peer.ssh:return False
+        old,_,oldport=peer.connected_host.rpartition(':')
+        if str(port)!=oldport:return False
+        try:return bool(set(socket.gethostbyname_ex(host)[2]) & set(socket.gethostbyname_ex(old)[2]))
+        except OSError:return host.casefold()==old.casefold()
+
+    def schedule_media_click(self,index):
+        self.media_click_timer.stop()
+        if QApplication.keyboardModifiers() & (Qt.KeyboardModifier.ControlModifier|Qt.KeyboardModifier.ShiftModifier):return
+        name=self.selected_remote()
+        if name and name.lower().endswith(('.mp4','.mkv')):
+            self.pending_media=(self.remote_path,name)
+            self.media_click_timer.start(QApplication.doubleClickInterval()+50)
+
+    def play_pending_click(self):
+        if self.sftp and self.pending_media==(self.remote_path,self.selected_remote()) and len(self.file_table.selectionModel().selectedRows())==1:self.stream_selected()
+
+    def connect_secondary(self):
+        if self.secondary is None:
+            self.secondary=Manager(primary=self)
+            self.secondary.setParent(self,Qt.WindowType.Window)
+            self.secondary.server_manager.profiles=self.server_manager.profiles
+        other=self.secondary
+        other.begin_connection_attempt()
+        if not other.sftp:return
+        self.console2_button.show(); self.top_tools[6].setText('Console 1')
+        self.connect_button.setText('Disconnect 1'); self.connect_button.setIcon(icon('disconnect')); self.connect_button.setEnabled(True)
+        self.disconnect_button.setText('Disconnect 2'); self.globe2_indicator.show(); self.globe2_label.setText('ONLINE'); self.globe_label.setText('ONLINE')
+        self.globe_indicator.setToolTip('Device 1: '+self.connected_host); self.globe2_indicator.setToolTip('Device 2: '+other.connected_host)
+        try:
+            _,out,_=other.ssh.exec_command('hostname',timeout=4); hostname=out.read(512).decode('utf-8','replace').strip()
+            profile=next((p for p in self.server_manager.profiles if p['id']==other.server_manager.active_id),None)
+            if profile and hostname and not profile.get('custom_name'): profile['name']=hostname; self.server_manager.save()
+        except Exception: pass
+        for idx in (0,2,4):
+            first=self.pages.widget(idx); second=other.pages.widget(idx)
+            self.pages.removeWidget(first); other.pages.removeWidget(second)
+            placeholder=QWidget(); other.pages.insertWidget(idx,placeholder)
+            wrapper=QWidget(); layout=QHBoxLayout(wrapper) if idx==2 else QVBoxLayout(wrapper)
+            for manager,page in ((self,first),(other,second)):
+                panel=QWidget(); v=QVBoxLayout(panel); label=QLabel(manager.device_display_name()); label.setObjectName('sectionTitle'); label.setFixedHeight(33); v.addWidget(label); v.addWidget(page,1); page.show(); layout.addWidget(panel,1)
+            self.pages.insertWidget(idx,wrapper); self.dual_widgets.append((idx,first,second,wrapper,placeholder))
+        self.change_page(2)
+        self.server_note.setText('Device 1: '+self.connected_host+'\nDevice 2: '+other.connected_host)
+        other.dual_root=self
+        self.relay.panel.show()
+        self.relay.attach_arrows()
+        for m in (self,other):
+            try:m.file_table.itemSelectionChanged.disconnect(self.update_download_button)
+            except (RuntimeError,TypeError):pass
+            m.file_table.itemSelectionChanged.connect(self.update_download_button)
+        self.update_download_button()
+        self.update_docker_hosts()
+        parent=self.sidebar_monitor.parentWidget(); layout=parent.layout(); index=layout.indexOf(self.sidebar_monitor)
+        layout.removeWidget(self.sidebar_monitor)
+        self.monitor_pair=QWidget(); pair=QHBoxLayout(self.monitor_pair); pair.setContentsMargins(0,0,0,0)
+        for manager in (self,other):
+            panel=QWidget(); col=QVBoxLayout(panel); col.setContentsMargins(0,0,0,0); title=QLabel(manager.connected_host); title.setWordWrap(True); col.addWidget(title); col.addWidget(manager.sidebar_monitor); manager.sidebar_monitor.show(); pair.addWidget(panel,1)
+        layout.insertWidget(index,self.monitor_pair); self.monitor_pair.show(); self.sidebar_scroll.setFixedWidth(310)
+        self.update_dashboard();other.update_dashboard()
+        self.server_manager.render()
+
+    def install_relay_controls(self):
+        from .dual_transfer import install
+        install(self,self.secondary)
+
+    def restore_single(self):
+        if not self.dual_widgets:return
+        other=self.secondary
+        for idx,first,second,wrapper,placeholder in self.dual_widgets:
+            self.pages.removeWidget(wrapper); other.pages.removeWidget(placeholder)
+            first.setParent(None); second.setParent(None)
+            self.pages.insertWidget(idx,first); other.pages.insertWidget(idx,second)
+            wrapper.deleteLater(); placeholder.deleteLater()
+        if getattr(self,'monitor_pair',None):
+            layout=self.monitor_pair.parentWidget().layout(); index=layout.indexOf(self.monitor_pair)
+            self.sidebar_monitor.setParent(None); other.sidebar_monitor.setParent(None)
+            layout.removeWidget(self.monitor_pair); layout.insertWidget(index,self.sidebar_monitor); self.monitor_pair.deleteLater(); self.monitor_pair=None
+        self.relay.arrows=None;self.relay.arrow_timer.stop()
+        self.dual_widgets.clear(); self.update_download_button(); self.update_docker_hosts(); self.console2_button.hide(); self.top_tools[6].setText('Console'); self.connect_button.setEnabled(True)
+        self.connect_button.setText('Connect'); self.connect_button.setIcon(icon('connect')); self.disconnect_button.setText('Disconnect'); self.disconnect_button.setEnabled(bool(self.ssh)); self.globe2_indicator.hide(); self.globe2_movie.setPaused(True); self.globe_indicator.setToolTip(''); self.relay.panel.hide(); self.sidebar_monitor.show(); self.sidebar_scroll.setFixedWidth(252); self.server_manager.render()
+        self.server_note.setText('  '+self.connected_host+'\n  Connected as '+self.connected_user if self.ssh else 'No server connection')
+        self.update_dashboard()
+        self.change_page(2)
+
+    def device_display_name(self):
+        profile=next((p for p in self.server_manager.profiles if p['id']==self.server_manager.active_id),None)
+        return (profile['name']+' — ' if profile and profile['name']!=self.connected_host.split(':')[0] else '')+self.connected_host
+
+    def disconnect_secondary(self):
+        if self.secondary and self.secondary.ssh:
+            self.secondary.disconnect_demo()
+            if not self.secondary.ssh:self.restore_single()
+
+    def monitor_connection(self):
+        if self.dual_widgets and self.secondary:
+            self.globe2_label.setText('ONLINE' if self.secondary.ssh else 'OFFLINE')
+            self.server_manager.render() if not self.secondary.ssh else None
+            if self.ssh:
+                self.connect_button.setText('Disconnect 1'); self.connect_button.setIcon(icon('disconnect'))
+            for _,first,second,wrapper,_ in self.dual_widgets:
+                for index,manager in enumerate((self,self.secondary)):
+                    header=wrapper.layout().itemAt(index if index==0 or wrapper is not self.pages.widget(2) else 2).widget().layout().itemAt(0).widget()
+                    header.setText(manager.device_display_name() if manager.ssh else 'Device '+str(index+1)+' — Offline')
+            active=bool(self.relay.worker and self.relay.worker.isRunning())
+            self.globe2_movie.setPaused(not (self.animate_globe and (active or bool(self.secondary.transfer_worker and self.secondary.transfer_worker.isRunning()))))
+        if self.secondary and self.dual_widgets and not self.secondary.ssh:self.restore_single()
+        if not self.ssh:return
+        t=self.ssh.get_transport()
+        if not t or not t.is_active():self.disconnect_demo(lost=True)
+
+    def begin_connection_attempt(self, profile=None, mode="sftp"):
+        if profile:
+            return self.connect_saved(profile,mode)
+        if self.ssh:
+            if not self.preferences.value('secondary_enabled',True,type=bool):return
+            if self.primary or (self.secondary and self.secondary.ssh):
+                QMessageBox.information(self,'Connected','Both connection slots are occupied.'); return
+            if QMessageBox.question(self,'Connect Secondary Device',f'Currently connected to {self.connected_host}. Connect a second device?')==QMessageBox.StandardButton.Yes:
+                self.connect_secondary()
             return
         dlg = QDialog(self)
         dlg.setWindowTitle('Connect to SFTP Server')
@@ -903,9 +1175,10 @@ class Manager(QMainWindow):
 
         left = QWidget(dlg)
         form = QFormLayout(left)
-        host = QLineEdit(self.preferences.value('host','127.0.0.1'))
-        port = QLineEdit(self.preferences.value('port','22'))
-        username = QLineEdit(self.preferences.value('username','virtual11'))
+        profile = profile if isinstance(profile,dict) else None
+        host = QLineEdit(profile['host'] if profile else self.preferences.value('host','127.0.0.1'))
+        port = QLineEdit(str(profile['sftp_port' if mode=='sftp' else 'ssh_port']) if profile else self.preferences.value('port','22'))
+        username = QLineEdit(profile['sftp_user' if mode=='sftp' else 'ssh_user'] if profile else self.preferences.value('username','virtual11'))
         password = QLineEdit()
         password.setEchoMode(QLineEdit.EchoMode.Password)
         for label, widget in [('Host / IP',host),('Port',port),('Username',username),('Password',password)]:
@@ -928,7 +1201,11 @@ class Manager(QMainWindow):
         globe_footer.addWidget(discovery_globe)
         globe_footer.addWidget(discovery_globe_text, 1)
         form.addRow(globe_footer)
-        columns.addWidget(left, 2)
+        device_info=QLabel('Select a discovered device to view network information.'); device_info.setWordWrap(True); device_info.setTextFormat(Qt.TextFormat.PlainText)
+        info_box=QGroupBox('Selected Device Information'); info_layout=QVBoxLayout(info_box); info_scroll=QScrollArea(); info_scroll.setWidgetResizable(True); info_scroll.setWidget(device_info); info_scroll.setMinimumHeight(100); info_scroll.setMaximumHeight(200); info_layout.addWidget(info_scroll); form.addRow(info_box)
+        retrieve=QPushButton("Retrieve Device Information"); info_layout.addWidget(retrieve); columns.addWidget(left, 2)
+        peer=self.primary or self.secondary
+        if peer and peer.ssh:form.addRow(QLabel('Currently connected: '+peer.connected_host+' as '+peer.connected_user))
 
         right = QGroupBox('Network Discovery', dlg)
         discovery_layout = QVBoxLayout(right)
@@ -967,6 +1244,7 @@ class Manager(QMainWindow):
 
         worker_holder = {'worker': None}
         def add_result(name, ip, ssh_port, status):
+            if (self.primary or (self.secondary and self.secondary.ssh)) and self.duplicate_endpoint(ip,ssh_port):return
             row = results.rowCount()
             results.insertRow(row)
             for col, value in enumerate((name, ip, str(ssh_port), status)):
@@ -1006,6 +1284,38 @@ class Manager(QMainWindow):
             port.setText(results.item(row, 2).text())
             host.setFocus()
 
+        def show_device():
+            row=results.currentRow()
+            if row<0 or not results.item(row,0):device_info.setText('Select a discovered device.');return
+            device_info.setText('Hostname: '+results.item(row,0).text()+'\nIP: '+results.item(row,1).text()+'\nSSH port: '+results.item(row,2).text()+'\n'+results.item(row,3).text()+'\nHardware and OS require authenticated access.')
+        def retrieve_info():
+            row=results.currentRow()
+            if row>=0:select_server()
+            try:
+                target=host.text().strip(); number=int(port.text()); user=username.text().strip()
+                if not target or not user or not password.text():raise ValueError('Enter host, username and password first.')
+                client=paramiko.SSHClient(); client.load_system_host_keys()
+                try:client.load_host_keys(str(Path.home()/'.ssh'/'known_hosts'))
+                except OSError:pass
+                client.set_missing_host_key_policy(ConfirmHostKeyPolicy(dlg))
+                try:
+                    client.connect(target,port=number,username=user,password=password.text(),timeout=7,auth_timeout=7,banner_timeout=7,look_for_keys=False,allow_agent=False)
+                    _,out,err=client.exec_command("hostname; uname -srm; cat /etc/os-release 2>/dev/null; lscpu 2>/dev/null | grep -E 'Model name|^CPU\\(s\\):'; free -h 2>/dev/null; lsblk -o NAME,SIZE,TYPE 2>/dev/null; lspci 2>/dev/null | grep -Ei 'VGA|3D|Display'; uptime; docker --version 2>/dev/null",timeout=10)
+                    info=out.read(24000).decode('utf-8','replace').strip()
+                    if not info:raise ValueError('No system information returned.')
+                    self.server_manager.cache_device(target,number,info)
+                    if row>=0:results.item(row,0).setText(info.splitlines()[0])
+                    device_info.setText(info)
+                    QMessageBox.information(dlg,'Verified device information',info[:6000])
+                finally:client.close()
+            except Exception as exc:connection_error(dlg,'Device information',exc)
+        retrieve.clicked.connect(retrieve_info)
+        results.itemSelectionChanged.connect(show_device)
+        save_selected=QPushButton('Save to Server Manager'); discovery_footer.addWidget(save_selected)
+        def save_discovered():
+            row=results.currentRow()
+            if row>=0 and results.item(row,0):self.server_manager.edit({'name':results.item(row,0).text(),'host':results.item(row,1).text(),'ssh_port':int(results.item(row,2).text()),'ssh_user':username.text().strip(),'device_info':device_info.text() if 'Hardware and OS require' not in device_info.text() else ''})
+        save_selected.clicked.connect(save_discovered)
         scan_button.clicked.connect(start_scan)
         refresh_button.clicked.connect(start_scan)
         results.itemSelectionChanged.connect(lambda: use_selected.setEnabled(results.currentRow() >= 0))
@@ -1031,6 +1341,8 @@ class Manager(QMainWindow):
                 QMessageBox.warning(dlg, 'Invalid Port', 'Enter a port number between 1 and 65535.')
                 port.setFocus()
                 return
+            if (self.primary or (self.secondary and self.secondary.ssh)) and self.duplicate_endpoint(host.text().strip(),value):
+                QMessageBox.warning(dlg,'Already connected','Choose a different device.'); return
             dlg.accept()
         buttons.accepted.connect(validate_and_accept)
         buttons.rejected.connect(dlg.reject)
@@ -1043,7 +1355,9 @@ class Manager(QMainWindow):
                 worker.stop()
                 worker.wait(2500)
         dlg.finished.connect(lambda _code: cleanup_discovery())
+        if mode=="info":QTimer.singleShot(0,password.setFocus)
         if dlg.exec()!=QDialog.DialogCode.Accepted:return
+        if mode=="info":return
         try: number=int(port.text())
         except ValueError:
             QMessageBox.warning(self,'Invalid port','Enter a numeric port.');return
@@ -1059,45 +1373,65 @@ class Manager(QMainWindow):
             client.connect(hostname=host.text().strip(),port=number,username=username.text().strip(),
                            password=password.text(),timeout=7,auth_timeout=7,banner_timeout=7,
                            look_for_keys=False,allow_agent=False)
-            self.sftp=client.open_sftp()
+            self.sftp=client.open_sftp() if mode=="sftp" else None
             self.preferences.setValue('host',host.text().strip())
             self.preferences.setValue('port',str(number))
             self.preferences.setValue('username',username.text().strip())
             self.connected_host=f'{host.text().strip()}:{number}'
             self.connected_user=username.text().strip()
             self.ssh=client
-            self.remote_path=self.sftp.normalize('.')
+            client.get_transport().set_keepalive(5)
+            self.remote_path=self.sftp.normalize('.') if self.sftp else ''
             self.remote_back_history.clear()
             self.remote_forward_history.clear()
             self.update_remote_navigation_buttons()
             self.globe_label.setText('ONLINE')
             self.server_note.setText(f'  {host.text()}:{number}\n  Connected as {username.text()}')
-            self.connect_button.setEnabled(False)
+            self.connect_button.setEnabled(self.primary is None)
             self.disconnect_button.setEnabled(True)
-            self.refresh_remote()
+            if self.sftp:self.cleanup_uploads(); self.refresh_remote()
             self.update_storage()
             self.update_dashboard()
             self.record_event(f'Connected to {self.connected_host} as {self.connected_user}')
-            self.change_page(1)
-            self.status.setText(f'Connected to {host.text()}:{number} via SFTP')
+            self.server_manager.register(host.text().strip(),number,username.text().strip(),mode,profile)
+            if mode!='sftp':
+                try:self.collect_device(client,host.text().strip(),number)
+                except Exception:pass
+            self.change_page(2 if mode=='sftp' else 1)
+            self.status.setText(f'Connected to {host.text()}:{number} via {mode.upper()}')
+            if mode=='docker':
+                self.change_page(6); self.docker_mode.setCurrentIndex(1); self.docker_action('refresh')
+            elif mode=='ssh':self.open_console()
         except Exception as exc:
             client.close()
             self.ssh=None;self.sftp=None
             self.globe_label.setText('OFFLINE')
-            self.record_event('Connection failed: '+str(exc),'ERROR')
-            QMessageBox.warning(self,'Connection failed',str(exc))
+            self.record_event('Connection failed: '+mismatch_text(exc),'ERROR')
+            connection_error(self,'Connection failed',exc)
         finally:self.globe_movie.setPaused(True)
 
     def end_connection_attempt(self):
         self.globe_movie.setPaused(True)
 
-    def disconnect_demo(self):
-        if self.transfer_worker and self.transfer_worker.isRunning():
+    def disconnect_demo(self,lost=False):
+        if not lost and (self.primary or self).relay.worker and (self.primary or self).relay.worker.isRunning():
+            QMessageBox.warning(self,'Transfer active','Wait for server transfer to finish or cancel it first.');return
+        if lost:
+            for item in self.pending_transfers:
+                cell=self.queue.item(item[4],2)
+                if cell:cell.setText('Cancelled — connection lost')
+            self.pending_transfers.clear()
+            if self.transfer_worker and self.transfer_worker.isRunning():
+                self.transfer_worker.lost=True; self.transfer_worker.cancel_event.set(); self.transfer_worker.pause_event.clear()
+        if not lost and self.transfer_worker and self.transfer_worker.isRunning():
             QMessageBox.warning(self,'Transfer active','Wait for the current transfer to finish before disconnecting.')
             return
         if self.console_dialog is not None:
             self.console_dialog.close()
-        was_connected=bool(self.sftp)
+        if getattr(self,"_media_player",None) is not None:
+            self._media_player.close()
+        was_connected=bool(self.ssh)
+        self.server_manager.disconnected(lost)
         if self.sftp:
             self.sftp.close();self.sftp=None
         if self.ssh:
@@ -1106,8 +1440,9 @@ class Manager(QMainWindow):
         self.globe_label.setText('OFFLINE')
         self.server_note.setText('  DEBIAN 13  •  SFTP\n  No server connection')
         self.connect_button.setEnabled(True)
-        self.disconnect_button.setEnabled(False)
-        self.top_tools.extend((self.connect_button, self.disconnect_button))
+        if self.dual_widgets:
+            self.connect_button.setText('Connect'); self.connect_button.setIcon(icon('connect'))
+        self.disconnect_button.setEnabled(bool(self.secondary and self.secondary.ssh))
         self.remote_back_history.clear()
         self.remote_forward_history.clear()
         self.update_remote_navigation_buttons()
@@ -1115,10 +1450,13 @@ class Manager(QMainWindow):
         self.filter_files(self.search.text())
         self.storage_summary='N/A'
         self.storage_detail='Storage information unavailable'
+        if self.docker_mode.currentIndex()==1:
+            self.docker_poll.stop(); self.docker_stats_history.clear()
+            for val,bar,graph in self.docker_metrics.values():val.setText('—');bar.setValue(0);graph.clear()
         self.connected_user=''
         self.connected_host=''
         self.update_dashboard()
-        if was_connected:self.record_event('Disconnected from SFTP server')
+        if was_connected:self.record_event('Connection lost' if lost else 'Disconnected from SFTP server')
         self.status.setText('Disconnected  |  Connect to a server to access files')
 
     def refresh_remote(self):
@@ -1195,6 +1533,35 @@ class Manager(QMainWindow):
             self.change_remote_directory(posixpath.join(self.remote_path,name))
         else:self.download_file()
 
+    def stream_selected(self):
+        name=self.selected_remote()
+        entry=next((e for e in self.remote_entries if e.filename==name),None) if self.sftp else None
+        if not entry or not stat.S_ISREG(entry.st_mode) or not name.lower().endswith((".mp4", ".mkv")) or not entry.st_size:return
+        try:
+            from .media_player import MediaPlayer
+            if getattr(self,"_media_player",None) is not None:self._media_player.close()
+            player=MediaPlayer(self,self.ssh,posixpath.join(self.remote_path,name),entry.st_size,self.connected_host)
+            self._media_player=player
+            player.destroyed.connect(lambda *_:setattr(self,"_media_player",None) if getattr(self,"_media_player",None) is player else None)
+            player.show()
+        except Exception as exc:QMessageBox.warning(self,"Media Player",str(exc))
+
+    def file_context_menu(self,pos):
+        item=self.file_table.itemAt(pos)
+        if not item:return
+        self.file_table.setCurrentCell(item.row(),0)
+        self.file_table.selectRow(item.row())
+        name=self.selected_remote()
+        entry=next((e for e in self.remote_entries if e.filename==name),None)
+        if not entry:return
+        menu=QMenu(self)
+        if stat.S_ISDIR(entry.st_mode):
+            menu.addAction("Open Folder",self.open_selected)
+            menu.exec(self.file_table.viewport().mapToGlobal(pos)); return
+        if name.lower().endswith((".mp4", ".mkv")):menu.addAction("Stream in Media Player",self.stream_selected)
+        menu.addAction("Download",self.download_file)
+        menu.exec(self.file_table.viewport().mapToGlobal(pos))
+
     def selected_remote(self):
         row=self.file_table.currentRow()
         if row<0:return None
@@ -1231,7 +1598,22 @@ class Manager(QMainWindow):
         self.globe_movie.setPaused(not self.animate_globe)
         worker=TransferWorker(self.ssh,direction,source,target,self)
         self.transfer_worker=worker
-        self.update_dashboard()
+        cleanup_record={'identity':self.cleanup_identity(),'path':worker.temp_path} if worker.temp_path else None
+        if cleanup_record:
+            records=json.loads(self.preferences.value('pending_upload_cleanup','[]')); records.append(cleanup_record)
+            self.preferences.setValue('pending_upload_cleanup',json.dumps(records)); self.preferences.sync()
+        def clear_cleanup():
+            if cleanup_record and not worker.cleanup_pending:
+                records=json.loads(self.preferences.value('pending_upload_cleanup','[]'))
+                self.preferences.setValue('pending_upload_cleanup',json.dumps([r for r in records if r!=cleanup_record])); self.preferences.sync()
+        dialog=QDialog(self); dialog.setWindowTitle('Active File Transfer'); dialog.setModal(False); dialog.resize(440,170)
+        layout=QVBoxLayout(dialog); label=QLabel(f'{direction}: {display_name}'); label.setWordWrap(True); layout.addWidget(label)
+        progress=QProgressBar(); layout.addWidget(progress); detail=QLabel('Preparing transfer...'); layout.addWidget(detail)
+        buttons=QHBoxLayout(); layout.addLayout(buttons)
+        pause=QPushButton('Pause / Resume'); pause.clicked.connect(self.pause_transfer); buttons.addWidget(pause)
+        cancel=QPushButton('Cancel'); cancel.clicked.connect(lambda: (self.queue.selectRow(row),self.cancel_transfer())); buttons.addWidget(cancel)
+        hide=QPushButton('Hide'); hide.clicked.connect(dialog.hide); buttons.addWidget(hide)
+        dialog.show(); self.update_dashboard()
         def on_progress(current,total):
             now=time.monotonic()
             elapsed=max(now-self.transfer_last_time,0.001)
@@ -1241,8 +1623,11 @@ class Manager(QMainWindow):
                 self.transfer_last_time=now
             percent=min(100,max(0,int(100*current/total))) if total>0 else 0
             self.queue.item(row,3).setText(f'{percent}%')
+            progress.setValue(percent); detail.setText(f'{percent}% | {self.transfer_rate/1024:.1f} KB/s')
+            self.transfer_note.setText(detail.text())
             self.status.setText(f'{direction}: {display_name}  |  {percent}%  |  {self.transfer_rate/1024:.1f} KB/s')
         def on_complete(_):
+            clear_cleanup(); dialog.close(); dialog.deleteLater()
             self.queue.item(row,2).setText('Complete')
             self.queue.item(row,3).setText('100%')
             self.record_event(f'{direction} completed: {display_name}')
@@ -1254,14 +1639,16 @@ class Manager(QMainWindow):
             if direction=='Upload':self.refresh_remote()
             QTimer.singleShot(0,self._next_transfer)
         def on_failure(message):
-            self.queue.item(row,2).setText('Cancelled' if message=='Cancelled' else 'Failed')
-            self.record_event(f'{direction} stopped: {display_name} ({message})','ERROR')
+            clear_cleanup(); dialog.close(); dialog.deleteLater()
+            if worker.temp_path:message += '\nIncomplete upload cleanup pending until reconnection.' if worker.cleanup_pending else '\nNo incomplete temporary upload remains.'
+            self.queue.item(row,2).setText('Cancelled' if message.startswith('Cancelled') else 'Failed')
+            self.record_event(f'{direction} failed: {display_name} ({message})','ERROR')
             self.status.setText(f'{direction} failed: {display_name}')
             self.transfer_rate=0
             self.globe_movie.setPaused(True)
             self.pause_button.setText('Pause')
             self.update_dashboard()
-            if message!='Cancelled':QMessageBox.warning(self,f'{direction} failed',message)
+            if not message.startswith('Cancelled'):QMessageBox.warning(self,f'{direction} failed',message)
             QTimer.singleShot(0,self._next_transfer)
         worker.progress.connect(on_progress)
         worker.completed.connect(on_complete)
@@ -1500,6 +1887,9 @@ class Manager(QMainWindow):
         self.recent_activity.setWordWrap(True)
         lay.addWidget(self.recent_activity)
         lay.addStretch();self.pages.addWidget(dashboard)
+        from .server_manager import ServerManager
+        self.server_manager=ServerManager(self)
+        self.pages.addWidget(self.server_manager)
         self.transfer_count=0
 
         files,lay=self.page('My Files','')
@@ -1539,7 +1929,7 @@ class Manager(QMainWindow):
         path.addWidget(self.search)
         lay.addLayout(path)
         self.file_icons_large = False
-        self.file_table=QTableWidget(0,4)
+        self.file_table=DeviceTable(self)
         self.file_table.setIconSize(QSize(16, 16))
         self.file_table.verticalHeader().setDefaultSectionSize(28)
         self.file_table.setHorizontalHeaderLabels(['Name','Size','Type','Modified'])
@@ -1547,7 +1937,10 @@ class Manager(QMainWindow):
         self.file_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.file_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.file_table.setSortingEnabled(True)
+        self.file_table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.file_table.doubleClicked.connect(lambda _:self.open_selected())
+        self.file_table.viewport().setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.file_table.viewport().customContextMenuRequested.connect(self.file_context_menu)
         self.offline_notice=QLabel('No files, need a connection first to access')
         self.offline_notice.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.offline_notice.setObjectName('offlineNotice')
@@ -1567,7 +1960,8 @@ class Manager(QMainWindow):
         self.pages.addWidget(files)
         self.filter_files('')
 
-        transfers,lay=self.page('Transfers','Live transfers are displayed in My Files → Transfer Queue')
+        transfers,lay=self.page('Server Transfer','Live transfers are displayed in My Files → Transfer Queue')
+        self.relay=RelayController(self); lay.addWidget(self.relay.panel)
         self.transfer_note=QLabel('No transfer is currently running.')
         lay.addWidget(self.transfer_note)
         lay.addStretch();self.pages.addWidget(transfers)
@@ -1594,7 +1988,7 @@ class Manager(QMainWindow):
         modebar.addWidget(QLabel('Docker connection:'))
         self.docker_mode=QComboBox()
         self.docker_mode.addItems(['Local Docker Desktop','Remote Docker (SSH)'])
-        self.docker_mode.setMinimumWidth(230)
+        self.docker_mode.setMinimumWidth(150)
         self.docker_mode.currentIndexChanged.connect(self.docker_mode_changed)
         modebar.addWidget(self.docker_mode)
         self.docker_connect=QPushButton('Test connection')
@@ -1610,8 +2004,16 @@ class Manager(QMainWindow):
         modebar.addWidget(deploy_button)
         hub_button=QPushButton("Docker Hub"); hub_button.clicked.connect(self.open_hub); modebar.addWidget(hub_button)
         self.docker_connection_label=QLabel('Local Docker Desktop: not checked')
-        modebar.addWidget(self.docker_connection_label,1)
+        self.docker_connection_label.setWordWrap(True)
+        for b in (self.docker_connect,help_button,deploy_button,hub_button):b.setSizePolicy(QSizePolicy.Policy.Fixed,QSizePolicy.Policy.Fixed)
+        self.docker_mode.setMaximumWidth(340); modebar.addStretch()
         lay.addLayout(modebar)
+        lay.addWidget(self.docker_connection_label)
+        self.docker_summary=QLabel('Docker Host Health: Not checked'); self.docker_summary.setObjectName('sectionTitle'); lay.addWidget(self.docker_summary)
+        cards=QHBoxLayout(); self.docker_cards={}
+        for name,index in [('Containers',0),('Images',3),('Volumes',2),('Networks',4)]:
+            button=QPushButton(name+'\n—'); button.setMinimumHeight(48); button.clicked.connect(lambda _,i=index:self.docker_tabs.setCurrentIndex(i)); cards.addWidget(button); self.docker_cards[name]=button
+        lay.addLayout(cards)
         intro=QHBoxLayout()
         guide=QLabel('1. Refresh   →   2. Select a container   →   3. Choose an action')
         guide.setWordWrap(True)
@@ -1659,7 +2061,7 @@ class Manager(QMainWindow):
         self.docker_table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.docker_table.setAlternatingRowColors(True)
         self.docker_table.verticalHeader().setDefaultSectionSize(35)
-        self.docker_table.setMinimumHeight(226)
+        self.docker_table.setMinimumHeight(160)
         self.docker_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.docker_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.docker_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -1723,6 +2125,9 @@ class Manager(QMainWindow):
         vl.addWidget(QLabel('Docker volumes on the Debian host (read-only listing).'))
         vl.addStretch()
         self.docker_tabs.addTab(volumes,'Volumes')
+        for title,action in [('Images','images'),('Networks','networks'),('Compose Projects','compose_list')]:
+            panel=QWidget(); pl=QVBoxLayout(panel); button=QPushButton('Refresh '+title); button.clicked.connect(lambda _,a=action:self.docker_action(a)); pl.addWidget(button); pl.addWidget(QLabel('Results appear in Docker command output below.')); pl.addStretch(); self.docker_tabs.addTab(panel,title)
+        hub_panel=QWidget(); hl=QVBoxLayout(hub_panel); hb=QPushButton('Open Docker Hub browser'); hb.clicked.connect(self.open_hub); hl.addWidget(hb); hl.addStretch(); self.docker_tabs.addTab(hub_panel,'Docker Hub')
 
         self.docker_output=QPlainTextEdit()
         self.docker_output.setReadOnly(True)
@@ -1751,7 +2156,8 @@ class Manager(QMainWindow):
         lay.addWidget(self.docker_monitor_label)
         self.docker_note=QLabel('Connect to Debian, then click Refresh.')
         lay.addWidget(self.docker_note)
-        self.pages.addWidget(docker)
+        scroll=QScrollArea(); scroll.setWidgetResizable(True); scroll.setWidget(docker); self.pages.addWidget(scroll)
+        self.docker_scroll=scroll
         self.docker_page = docker
         self.docker_resolution_warning = QFrame(docker)
         self.docker_resolution_warning.setObjectName('dockerResolutionWarning')
@@ -1777,41 +2183,10 @@ class Manager(QMainWindow):
         self.docker_resolution_warning.hide()
         docker.installEventFilter(self)
         QTimer.singleShot(0, self._update_docker_resolution)
-        settings,lay=self.page('Settings','Connection, transfers, security, appearance, and logging')
-        lay.addWidget(QLabel('CONNECTION'))
-        lay.addWidget(QLabel('Saved host, port, and username are reused in the Connect dialog. Passwords are never saved.'))
-        records_button=QPushButton('Deployment records / Export'); records_button.clicked.connect(lambda:show_records(self)); lay.addWidget(records_button)
-        lay.addWidget(QLabel('TRANSFERS'))
-        self.overwrite_check=QCheckBox('Confirm before overwriting files')
-        self.overwrite_check.setChecked(self.confirm_overwrites)
-        self.overwrite_check.toggled.connect(self.set_confirm_overwrites)
-        lay.addWidget(self.overwrite_check)
-        lay.addWidget(QLabel('SECURITY'))
-        lay.addWidget(QLabel('SSH host-key verification is always enabled. Unknown keys require approval.'))
-        lay.addWidget(QLabel('APPEARANCE'))
-        startup=QComboBox(); startup.addItems(['Maximized','Fullscreen','Normal']); startup.setCurrentText(self.preferences.value('startup_mode','Maximized')); startup.currentTextChanged.connect(lambda value:self.preferences.setValue('startup_mode',value)); lay.addWidget(QLabel('Startup window mode (next launch)')); lay.addWidget(startup)
-        self.theme_check=QCheckBox('Dark purple mode')
-        self.theme_check.setChecked(self.dark)
-        self.theme_check.toggled.connect(self.set_dark)
-        lay.addWidget(self.theme_check)
-        self.graph_check=QCheckBox('Show network transfer graph')
-        self.graph_check.setChecked(self.show_graph)
-        self.graph_check.toggled.connect(self.set_show_graph)
-        lay.addWidget(self.graph_check)
-        self.globe_check=QCheckBox('Animate globe while connecting or transferring')
-        self.globe_check.setChecked(self.animate_globe)
-        self.globe_check.toggled.connect(self.set_animate_globe)
-        lay.addWidget(self.globe_check)
-        lay.addWidget(QLabel('LOGGING'))
-        self.log_check=QCheckBox('Save activity events to a local log file')
-        self.log_check.setChecked(self.log_to_file)
-        self.log_check.toggled.connect(self.set_log_to_file)
-        lay.addWidget(self.log_check)
-        lay.addWidget(QLabel('Logs are stored under your user profile; passwords are not logged.'))
-        reset=QPushButton('Reset Preferences')
-        reset.clicked.connect(self.reset_preferences)
-        lay.addWidget(reset)
-        lay.addStretch();self.pages.addWidget(settings)
+        settings,lay=self.page('Settings','Configure application preferences')
+        from .preferences_ui import build_settings
+        build_settings(self,lay)
+        self.pages.addWidget(settings)
 
     def record_event(self,message,result='OK'):
         timestamp=datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
@@ -1850,7 +2225,7 @@ class Manager(QMainWindow):
 
     def update_dashboard(self):
         if not hasattr(self,'dashboard_values'):return
-        self.dashboard_values['SERVER'].setText('ONLINE' if self.sftp else 'OFFLINE')
+        self.dashboard_values['SERVER'].setText(('ONLINE\n'+self.device_display_name() if (self.primary or self.dual_widgets) else 'ONLINE') if self.ssh else 'OFFLINE')
         self.dashboard_values['STORAGE'].setText(self.storage_summary if self.sftp else 'N/A')
         self.dashboard_values['USERS'].setText(self.connected_user if self.sftp else 'N/A')
         active=int(bool(self.transfer_worker and self.transfer_worker.isRunning()))
@@ -1905,13 +2280,9 @@ class Manager(QMainWindow):
         self.preferences.setValue('log_to_file',self.log_to_file)
 
     def reset_preferences(self):
-        self.preferences.clear()
-        self.set_dark(False)
-        self.overwrite_check.setChecked(True)
-        self.graph_check.setChecked(True)
-        self.globe_check.setChecked(True)
-        self.log_check.setChecked(False)
-        self.record_event('Preferences reset')
+        from .preferences_ui import reset_settings
+        reset_settings(self)
+        return
 
     def make_menus(self):
         specs={
@@ -1941,10 +2312,10 @@ class Manager(QMainWindow):
         elif name=='Refresh':self.refresh_remote()
         elif name=='Large Icons':self.set_file_icon_size(True)
         elif name=='Small Icons':self.set_file_icon_size(False)
-        elif name=='Upload Files…':self.upload_file()
-        elif name=='Download Files…':self.download_file()
-        elif name=='New Folder':self.new_folder()
-        elif name=='File Permissions':self.show_permissions()
+        elif name=='Upload Files…':self.choose_file_device('upload_file')
+        elif name=='Download Files…':self.download_selected_devices()
+        elif name=='New Folder':self.choose_file_device('new_folder')
+        elif name=='File Permissions':self.permissions_devices()
         elif name=='Select All':self.file_table.selectAll()
         elif name=='File Properties':self.file_properties()
         elif name=='Rename':self.rename_remote()
@@ -1965,15 +2336,22 @@ class Manager(QMainWindow):
         elif name=='Administration Settings':
             from .administration import show_admin
             show_admin(self)
-        elif name=='Docker':self.change_page(5)
-        elif name=='User Management':self.change_page(3)
-        elif name=='Transfer Activity':self.change_page(2)
-        elif name=='About SFTP Manager':QMessageBox.about(self,'About SFTP Manager','Secure File Transfer Protocol (SFTP) Manager\nSFTP Manager v0.9.6.2\nIT610 Project - Jonathan Lachman - 2026\nSFTP Client.')
+        elif name=='Docker':self.change_page(6)
+        elif name=='User Management':self.change_page(4)
+        elif name=='Transfer Activity':self.change_page(3)
+        elif name=='About SFTP Manager':QMessageBox.about(self,'About SFTP Manager','Secure File Transfer Protocol (SFTP) Manager\nSFTP Manager v0.9.8.4\nIT610 Project - Jonathan Lachman - 2026\nSFTP Client.')
         else:self.demo_action(name)
 
     def open_deploy(self):
+        if self.docker_mode.currentIndex()==2 and self.secondary:return self.secondary.open_deploy()
         from .windows import open_window
-        open_window(self, 'deploy', lambda: DeployDialog(self))
+        try:
+            open_window(self, 'deploy', lambda: DeployDialog(self))
+        except Exception as exc:
+            import traceback
+            traceback.print_exc()
+            QMessageBox.critical(self, 'Deployment window error',
+                                 f'Unable to open Deploy New Server: {type(exc).__name__}: {exc}')
 
     def open_hub(self):
         from .windows import open_window
@@ -1997,7 +2375,7 @@ class Manager(QMainWindow):
         dialog.exec()
 
     def sidebar_refresh(self):
-        if self.pages.currentIndex()==5:
+        if self.pages.currentIndex()==6:
             self.docker_action('refresh')
         self.docker_poll_stats()
 
@@ -2011,25 +2389,26 @@ class Manager(QMainWindow):
             )
             self.docker_table.setRowHidden(row,not match)
 
+    def docker_host(self):
+        return self.secondary if self.docker_mode.currentIndex()==2 else self
+
+    def update_docker_hosts(self):
+        if not hasattr(self,'docker_mode'):return
+        self.docker_mode.blockSignals(True)
+        self.docker_mode.clear();self.docker_mode.addItem('Local Docker Desktop')
+        self.docker_mode.addItem('Remote Docker (SSH) Device 1' if self.dual_widgets else 'Remote Docker (SSH)')
+        if self.dual_widgets:self.docker_mode.addItem('Remote Docker (SSH) Device 2')
+        self.docker_mode.setCurrentIndex(1 if self.ssh else 0);self.docker_mode.blockSignals(False);self.docker_mode_changed()
+
     def docker_mode_changed(self):
-        self.docker_poll.stop()
-        self.docker_containers=[]
-        self.docker_table.setRowCount(0)
-        self.docker_selection_changed()
-        labels=['Local Docker Desktop: click Test connection',
-                'Remote Docker: connect using the SFTP Connect button',
-                'Docker Hub login: planned for a later release']
-        self.docker_connection_label.setText(labels[self.docker_mode.currentIndex()])
-        if self.docker_mode.currentIndex()==0:
-            self.docker_action('refresh')
+        self.docker_poll.stop();self.docker_containers=[]
+        self.docker_summary.setText('Docker Host Health: Not checked')
+        for name,b in self.docker_cards.items():b.setText(name+'\n—')
+        self.docker_table.setRowCount(0);self.docker_selection_changed();self.docker_output.clear()
+        self.docker_connection_label.setText(self.docker_mode.currentText()+' — click Test connection')
+        QTimer.singleShot(0,lambda:self.docker_action('refresh'))
 
     def docker_test_connection(self):
-        if self.docker_mode.currentIndex()==2:
-            QMessageBox.information(self,'Docker Hub','Docker Hub authentication is planned, not implemented in v0.9.0.')
-            return
-        if self.docker_mode.currentIndex()==1 and not self.ssh:
-            QMessageBox.information(self,'Remote Docker','Connect to your SSH server first using the main Connect button.')
-            return
         self.docker_action('refresh')
 
     def docker_status(self):
@@ -2052,21 +2431,22 @@ class Manager(QMainWindow):
         else:
             self.docker_details.setPlainText('Select a container to view its details.')
             self.docker_quick.clear()
-        self.docker_stats_history.clear()
-        for val,bar,graph in self.docker_metrics.values():val.setText('—');bar.setValue(0);graph.clear()
+        host=self.docker_host() or self
+        host.docker_stats_history.clear()
+        for val,bar,graph in host.docker_metrics.values():val.setText('—');bar.setValue(0);graph.clear()
         self.docker_monitor_interval()
 
     def docker_monitor_interval(self):
         self.docker_poll.stop()
         c=self.docker_selected()
-        if c and c.get('State')=='running' and (self.docker_mode.currentIndex()==0 or self.ssh) and self.docker_interval.currentIndex()>0:
+        if c and c.get('State')=='running' and (self.docker_mode.currentIndex()==0 or (self.docker_host() and self.docker_host().ssh)) and self.docker_interval.currentIndex()>0:
             self.docker_poll.setInterval({1:3000,2:5000,3:10000}[self.docker_interval.currentIndex()])
             self.docker_poll.start()
             self.docker_poll_stats()
 
     def docker_poll_stats(self):
         c=self.docker_selected()
-        if c and c.get('State')=='running' and self.pages.currentIndex()==5:
+        if c and c.get('State')=='running' and self.pages.currentIndex()==6:
             self.docker_action('stats_live')
 
     def docker_create_dialog(self):
@@ -2146,7 +2526,7 @@ class Manager(QMainWindow):
             arrange(active_layout, buttons, available, split)
 
     def _refresh_docker_layout(self):
-        if not hasattr(self, "docker_page") or self.pages.currentWidget() is not self.docker_page:
+        if not hasattr(self, "docker_page") or self.pages.currentWidget() is not self.docker_scroll:
             return
         self.docker_page.layout().activate()
         self._layout_compact_buttons()
@@ -2160,7 +2540,7 @@ class Manager(QMainWindow):
         page = self.docker_page
         warning = self.docker_resolution_warning
         warning.setGeometry(page.rect())
-        too_small = page.width() < 1000 or page.height() < 650
+        too_small = False
         warning.setVisible(too_small and self.pages.currentWidget() is page)
         if warning.isVisible():
             warning.raise_()
@@ -2180,18 +2560,18 @@ class Manager(QMainWindow):
 
     def docker_action(self, action):
         mode=self.docker_mode.currentIndex()
-        if mode==2:
-            self.docker_note.setText('Docker Hub authentication is planned, not available yet.');return
-        if mode==1 and (not self.ssh or not self.ssh.get_transport() or not self.ssh.get_transport().is_active()):
+        host=self.docker_host(); ssh=host.ssh if host else None
+        if mode!=0 and (not ssh or not ssh.get_transport() or not ssh.get_transport().is_active()):
             self.docker_note.setText('Connect to your remote SSH server first.');return
         if self.docker_worker is not None and self.docker_worker.isRunning():
             if action not in ('stats_live','refresh'):self.docker_note.setText('Docker operation already running; please wait.')
             return
-        if action=='refresh':command="docker ps -a --no-trunc --format '{{json .}}'"
+        if action=='inventory':command="docker info --format '{{json .}}'"
+        elif action=='refresh':command="docker ps -a --no-trunc --format '{{json .}}'"
         elif action=='create':
             command=self.docker_create_dialog()
             if not command:return
-        elif action=='volumes':command='docker volume ls'
+        elif action in ('volumes','images','networks','compose_list'):command={'volumes':'docker volume ls','images':'docker image ls','networks':'docker network ls','compose_list':'docker compose ls'}[action]
         elif action.startswith('compose_') or action=='compose':
             if action=='compose':self.docker_tabs.setCurrentIndex(1);return
             commands={'compose_check':'config -q','compose_up':'up -d','compose_down':'down','compose_ps':'ps'}
@@ -2224,8 +2604,10 @@ class Manager(QMainWindow):
             else:return
         if action!='stats_live':self.docker_note.setText('Working: '+action+'...')
         self.docker_worker=(LocalDockerWorker(action,command,self) if mode==0
-                            else DockerCommandWorker(self.ssh,action,command,self))
-        self.docker_worker.finished_command.connect(self.docker_result)
+                            else DockerCommandWorker(ssh,action,command,self))
+        worker=self.docker_worker
+        worker.finished_command.connect(lambda a,o,e,c: self.docker_result(a,o,e,c) if self.docker_mode.currentIndex()==mode and (mode==0 or (self.docker_host() and self.docker_host().ssh is ssh)) else None)
+        worker.finished.connect(lambda: QTimer.singleShot(0,lambda:self.docker_action("refresh")) if self.docker_mode.currentIndex()!=mode else None)
         self.docker_worker.start()
 
     def docker_result(self,action,out,err,code):
@@ -2233,7 +2615,7 @@ class Manager(QMainWindow):
             msg=(err or out or 'Docker command failed').strip()
             if action!='stats_live':
                 if action=='refresh':
-                    self.docker_connection_label.setText('Connection failed: '+msg[:130])
+                    self.docker_connection_label.setText('Connection failed: '+msg[:130]); self.docker_summary.setText('Docker Host Health: Connection failed')
                 self._docker_last_error = True
                 if 'permission denied' in msg.lower() and 'docker.sock' in msg.lower():
                     from .context_help import docker_permission_text
@@ -2242,6 +2624,15 @@ class Manager(QMainWindow):
                 self.docker_note.setText(f'{action} failed (exit {code})')
                 self.record_event('Docker '+action+' failed: '+msg[:180],'ERROR')
             return
+        if action=='inventory':
+            try:
+                d=json.loads(out); self.docker_cards['Images'].setText('Images\n'+str(d.get('Images','—'))); self.docker_summary.setText('Docker Host Health: Engine reachable | Docker '+str(d.get('ServerVersion','Unknown')))
+            except ValueError:pass
+            QTimer.singleShot(150,lambda:self.docker_action('volumes'))
+            return
+        if action in ('volumes','networks'):
+            self.docker_cards[action.title()].setText(action.title()+'\n'+str(max(0,len(out.strip().splitlines())-1)))
+            if action=='volumes':QTimer.singleShot(150,lambda:self.docker_action('networks'))
         if action=='refresh':
             if getattr(self,'_docker_last_error',False):
                 self.docker_output.clear(); self._docker_last_error=False
@@ -2251,6 +2642,9 @@ class Manager(QMainWindow):
             previous=self.docker_selected()
             old_id=previous.get('ID') if previous else None
             self.docker_containers=containers
+            self.docker_summary.setText("Docker Host Health: Engine reachable")
+            self.docker_cards["Containers"].setText(f"Containers: {len(containers)}\n{sum(c.get('State')=='running' for c in containers)} running")
+            QTimer.singleShot(150,lambda:self.docker_action("inventory"))
             self.docker_table.blockSignals(True)
             self.docker_table.setRowCount(len(containers))
             selected_row=None
@@ -2268,9 +2662,10 @@ class Manager(QMainWindow):
             elif selected_row is not None:
                 self.docker_details.setPlainText('\n'.join(f'{k}: {containers[selected_row].get(k, "")}' for k in ('Names','ID','Image','State','Status','Ports','Command','CreatedAt')))
             self.docker_note.setText(f'{len(containers)} container(s), including stopped containers')
-            self.docker_connection_label.setText('Connected: '+('Local Docker Desktop' if self.docker_mode.currentIndex()==0 else 'Remote Docker (SSH)'))
+            self.docker_connection_label.setText('Connected: '+self.docker_mode.currentText())
             if not containers:self.docker_output.setPlainText('No containers found. Docker is available, but none have been created.')
         elif action in ('stats','stats_live'):
+            host=self.docker_host() or self
             try:
                 d=json.loads(out.strip().splitlines()[-1])
                 cpu=float(str(d.get('CPUPerc','0')).replace('%',''))
@@ -2278,7 +2673,7 @@ class Manager(QMainWindow):
                 used=str(d.get('MemPerc','0')).replace('%','')
                 values={'CPU':(f'{cpu:.1f}%',cpu),'Memory':(mem,float(used)),'Network I/O':(net,0),'Disk I/O':(disk,0)}
                 for key,(label,pct) in values.items():
-                    val,bar,graph=self.docker_metrics[key];val.setText(label);bar.setValue(max(0,min(100,int(pct))))
+                    val,bar,graph=host.docker_metrics[key];val.setText(label);bar.setValue(max(0,min(100,int(pct))))
                     if key in ('Network I/O','Disk I/O'):
                         # Plot received/read total as a per-poll delta, never claim whole-system network traffic.
                         token=label.split('/')[0].strip()
@@ -2289,13 +2684,16 @@ class Manager(QMainWindow):
                         graph.add_value(max(0,total-previous) if previous is not None else 0)
                         graph.last_total=total
                     else:graph.add_value(pct)
-                self.docker_monitor_label.setText('Live snapshot • '+str(d.get('Name','container'))+' • '+datetime.datetime.now().strftime('%H:%M:%S'))
-                self.docker_stats_history.append(d)
+                host.docker_monitor_label.setText('Live snapshot • '+str(d.get('Name','container'))+' • '+datetime.datetime.now().strftime('%H:%M:%S'))
+                host.docker_stats_history.append(d)
             except (ValueError,IndexError,TypeError) as exc:
                 if action!='stats_live':self.docker_output.setPlainText('Could not parse stats: '+str(exc))
         else:
             if action=='inspect':
-                try:out=json.dumps(json.loads(out),indent=2)
+                try:
+                    data=json.loads(out)
+                    if isinstance(data.get('Config'),dict) and 'Env' in data['Config']:data['Config']['Env']=['<masked>']
+                    out=json.dumps(data,indent=2)
                 except ValueError:pass
             self.docker_output.setPlainText(out.strip() or '(No output)')
             self.docker_note.setText(action.replace('_',' ').capitalize()+' completed')
@@ -2354,7 +2752,7 @@ class Manager(QMainWindow):
         self.file_table.setIconSize(QSize(32, 32) if large else QSize(16, 16))
         self.file_table.verticalHeader().setDefaultSectionSize(42 if large else 28)
         self.status.setText(('Large' if large else 'Small') + ' file icons')
-        self.change_page(1)
+        self.change_page(2)
 
     def change_page(self,index):
         self.pages.setCurrentIndex(index)
@@ -2391,11 +2789,13 @@ class Manager(QMainWindow):
 
     def set_dark(self,value):
         self.dark=bool(value)
+        if self.secondary and self.secondary.dark!=self.dark:self.secondary.set_dark(value)
         self.theme_check.blockSignals(True)
         self.theme_check.setChecked(self.dark)
         self.theme_check.blockSignals(False)
         self.preferences.setValue('dark_mode',self.dark)
         self.apply_theme()
+        if hasattr(self,'relay'):self.relay.update_style()
 
     def apply_theme(self):
         if self.dark:
@@ -2440,15 +2840,26 @@ class Manager(QMainWindow):
         header_fg = '#f5edff' if self.dark else '#171322'
         card_bg = bg
         self.setStyleSheet(self.styleSheet() + f'''
-        QTableWidget QHeaderView::section {{
+        QTableWidget QHeaderView::section, QTreeWidget QHeaderView::section {{
             background-color: {header_bg}; color: {header_fg};
             border: 1px solid {border}; padding: 4px;
         }}
+        QTreeWidget {{background-color: {card_bg}; color: {header_fg}; selection-background-color: #6330ae; selection-color: white;}}
         QFrame#card {{background-color: {card_bg}; border: 2px outset {border};}}
         QFrame#card QLabel {{background-color: {card_bg};}}
         ''')
 
     def closeEvent(self,event):
+        if self.relay.worker and self.relay.worker.isRunning():
+            QMessageBox.warning(self,'Transfer active','Wait for server transfer to finish.'); event.ignore(); return
+        if self.secondary and self.secondary.ssh:
+            self.secondary.disconnect_demo()
+            if self.secondary.ssh:event.ignore(); return
+            self.restore_single()
+        if self.docker_worker and self.docker_worker.isRunning():
+            QMessageBox.information(self,'Docker operation active','Wait for Docker operation to finish.'); event.ignore(); return
+        if self.server_manager.worker and self.server_manager.worker.isRunning():
+            QMessageBox.information(self,"Server check active","Wait for the saved-server check to finish."); event.ignore(); return
         if self.transfer_worker and self.transfer_worker.isRunning():
             QMessageBox.warning(self,'Transfer active','Wait for the transfer to finish before closing.')
             event.ignore()
@@ -2473,6 +2884,7 @@ def main():
     app.setApplicationName('SFTP Manager')
     app.setStyle('Fusion')
     window=Manager()
+    window.change_page({'Dashboard':0,'Server Manager':1,'My Files':2}.get(window.preferences.value('startup_page','Dashboard'),0))
     mode=window.preferences.value('startup_mode','Maximized')
     if mode=='Fullscreen':window.showFullScreen()
     elif mode=='Normal':window.show()
