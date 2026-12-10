@@ -52,7 +52,7 @@ Verify the server host key independently, then enter IP, port and username in Co
     pages['What’s New']='# v0.9.9.5 — Hotfix #5\nAdded privacy-first diagnostic report export and Windows installer CI workflow. Runtime testing pending.\n\n'+pages['What’s New']
     pages['What’s New']=pages['What’s New'].replace('\n\n# v0.9.9.3', '\n\n# v0.9.9.4 — Hotfix #4\nIntroduced Windows installer preview, compact toolbar and connection test progress corrections.\n\n# v0.9.9.3').replace('\n\n# v0.9.9 —', '\n\n# v0.9.9.1 — Hotfix #1\nImproved file size display, backup manager and user management.\n\n# v0.9.9 —')
     import re
-    pages['What’s New']='# v0.9.9.6 — Hotfix #6\nStandardized the diagnostics banner and release history formatting.\n\n'+re.sub(r'(?m)^#+ ', '### ', pages['What’s New'])
+    pages['What’s New']='# v0.9.9.7 — Hotfix #7\nImproved installer packaging for Windows, macOS and Linux.\n\n### v0.9.9.6 — Hotfix #6\nStandardized the diagnostics banner and release history formatting.\n\n'+re.sub(r'(?m)^#+ ', '### ', pages['What’s New'])
     pages['What’s New']=pages.pop('What’s New')
     dlg=QDialog(owner); dlg.setWindowModality(Qt.WindowModality.NonModal); dlg.setModal(False); dlg.setWindowFlag(Qt.WindowType.Window, True); dlg.setWindowTitle('SFTP Manager — Help and Documentation'); dlg.setMinimumSize(810,625); dlg.resize(810,625)
     layout=QVBoxLayout(dlg); toolbar=QHBoxLayout(); layout.addLayout(toolbar)
@@ -118,7 +118,7 @@ Verify the server host key independently, then enter IP, port and username in Co
     hide=QPushButton('Hide / Show'); hide.clicked.connect(lambda:tabs.setVisible(not tabs.isVisible())); toolbar.addWidget(hide)
     back=QPushButton('Back'); back.setIcon(dlg.style().standardIcon(QStyle.StandardPixmap.SP_ArrowBack)); back.clicked.connect(lambda:move(-1)); toolbar.addWidget(back)
     forward=QPushButton('Forward'); forward.setIcon(dlg.style().standardIcon(QStyle.StandardPixmap.SP_ArrowForward)); forward.clicked.connect(lambda:move(1)); toolbar.addWidget(forward)
-    banner=QLabel('  SFTP MANAGER v0.9.9.6'); banner.setStyleSheet('background:#380083;color:white;font-weight:bold;border:2px outset #a78be0;padding:4px;'); toolbar.addWidget(banner,1)
+    banner=QLabel('  SFTP MANAGER v0.9.9.7'); banner.setStyleSheet('background:#380083;color:white;font-weight:bold;border:2px outset #a78be0;padding:4px;'); toolbar.addWidget(banner,1)
     logo=QLabel(); logo.setPixmap(QIcon(str(Path(__file__).resolve().parent/'assets'/'app.ico')).pixmap(32,32)); toolbar.addWidget(logo)
     for k in pages:QTreeWidgetItem(contents,[k])
     contents.itemClicked.connect(lambda item,col:show(item.text(0)))

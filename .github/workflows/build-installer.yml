@@ -1,4 +1,4 @@
-name: Build Windows installer
+name: Build cross-platform installers
 on:
   workflow_dispatch:
   push:
@@ -6,36 +6,88 @@ on:
 permissions:
   contents: read
 jobs:
-  windows:
-    runs-on: windows-latest
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: Windows-x64
+          - os: macos-15-intel
+            label: macOS-Intel
+          - os: macos-15
+            label: macOS-AppleSilicon
+          - os: ubuntu-22.04
+            label: Linux-amd64
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /main.py
+            /requirements.txt
+            /sftp_manager/
+            /docker-sftp-server/
+            /installer/
+            /packaging/
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-          architecture: x64
-      - name: Install dependencies
+      - name: Linux GUI libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgl1 libegl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-xinerama0 libxcb-icccm4 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-randr0 libdbus-1-3 libfontconfig1
+      - name: Dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
           python -m pip install --upgrade pyinstaller-hooks-contrib
-      - name: Build application
+          python -c "import sftp_manager.app; from cryptography.hazmat.bindings import _rust"
+      - run: python packaging/build.py
+      - name: Windows package and smoke tests
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          python -m PyInstaller --clean --noconfirm --onedir --windowed --name 'SFTP Manager' --icon 'sftp_manager/assets/app.ico' --add-data 'sftp_manager/assets;sftp_manager/assets' --add-data 'docker-sftp-server;docker-sftp-server' --collect-all cryptography --collect-all cffi --collect-all paramiko main.py
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Compile installer
-        shell: pwsh
-        run: |
+          $p = Start-Process 'dist/SFTP Manager/SFTP Manager.exe' -ArgumentList '--packaging-smoke-test' -PassThru
+          if (!$p.WaitForExit(60000)) { $p.Kill(); throw 'Portable startup timed out' }
+          if ($p.ExitCode -ne 0) { throw 'Portable startup failed' }
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (!(Test-Path $iscc)) { choco install innosetup --yes --no-progress; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
-          if (!(Test-Path $iscc)) { throw 'Inno Setup compiler not found' }
           & $iscc installer/setup.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Compress-Archive -Path 'dist/SFTP Manager' -DestinationPath 'release/SFTP_Manager_v0.9.9.6_Windows_x64_Portable.zip'
-          Get-ChildItem release -File | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content release/SHA256SUMS.txt
+          $target = Join-Path $env:RUNNER_TEMP 'SFTPInstallTest'
+          $p = Start-Process 'release/SFTP_Manager_v0.9.9.7_Windows_x64_Setup.exe' -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$target`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Installation failed' }
+          $p = Start-Process "$target/SFTP Manager.exe" -ArgumentList '--packaging-smoke-test' -PassThru
+          if (!$p.WaitForExit(60000)) { $p.Kill(); throw 'Installed startup timed out' }
+          if ($p.ExitCode -ne 0) { throw 'Installed startup failed' }
+          Compress-Archive -Path 'dist/SFTP Manager' -DestinationPath 'release/SFTP_Manager_v0.9.9.7_Windows_x64_Portable.zip'
+      - name: macOS package and smoke tests
+        if: runner.os == 'macOS'
+        run: |
+          'dist/SFTP Manager.app/Contents/MacOS/SFTP Manager' --packaging-smoke-test
+          bash packaging/macos.sh
+          sudo installer -pkg release/*.pkg -target /
+          '/Applications/SFTP Manager.app/Contents/MacOS/SFTP Manager' --packaging-smoke-test
+      - name: Linux package and smoke tests
+        if: runner.os == 'Linux'
+        run: |
+          xvfb-run -a 'dist/SFTP Manager/SFTP Manager' --packaging-smoke-test
+          bash packaging/linux.sh
+          sudo apt-get install -y ./release/*.deb
+          xvfb-run -a sftp-manager --packaging-smoke-test
+      - name: Checksums
+        shell: python
+        run: |
+          import hashlib
+          from pathlib import Path
+          root = Path('release')
+          files = sorted(p for p in root.iterdir() if p.is_file() and p.name != 'SHA256SUMS.txt')
+          (root/'SHA256SUMS.txt').write_text(''.join(f'{hashlib.file_digest(p.open("rb"), "sha256").hexdigest()}  {p.name}\n' for p in files))
       - uses: actions/upload-artifact@v4
         with:
-          name: SFTP-Manager-Windows-v0.9.9.6
+          name: SFTP-Manager-${{ matrix.label }}-v0.9.9.7
           path: release/
           if-no-files-found: error
