@@ -1,6 +1,33 @@
 #!/usr/bin/env bash
 set -euo pipefail
+
 version=1.0.0
 arch=$(uname -m)
+
 mkdir -p release
-pkgbuild --component 'dist/SFTP Manager.app' --install-location /Applications --identifier com.jonathanlachman.sftpmanager --version "1.0.0.2" "release/SFTP_Manager_v${version}_macOS_${arch}.pkg"
+
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+
+mkdir -p "$stage/root"
+
+ditto "dist/SFTP Manager.app" \
+      "$stage/root/SFTP Manager.app"
+
+pkgbuild --analyze \
+    --root "$stage/root" \
+    "$stage/components.plist"
+
+/usr/libexec/PlistBuddy \
+    -c "Set :0:BundleIsRelocatable false" \
+    "$stage/components.plist"
+
+pkgbuild \
+    --root "$stage/root" \
+    --component-plist "$stage/components.plist" \
+    --install-location /Applications \
+    --identifier com.jonathanlachman.sftpmanager \
+    --version "1.0.0.2" \
+    "release/SFTP_Manager_v${version}_macOS_${arch}.pkg"
+
+echo "macOS package successfully generated."
