@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 env:
-  APP_VERSION: '0.9.8.4'
+  APP_VERSION: '0.9.9.6'
 
 jobs:
   build:
@@ -45,7 +45,7 @@ jobs:
           mkdir -p build_src/sftp_manager
           mkdir -p build_src/docker-sftp-server
 
-          cp -R SFTP_Manager/. build_src/sftp_manager/
+          cp -R sftp_manager/. build_src/sftp_manager/
           cp main.py build_src/main.py
           cp -R docker-sftp-server/. build_src/docker-sftp-server/
 

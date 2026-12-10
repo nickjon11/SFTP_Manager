@@ -1,0 +1,41 @@
+name: Build Windows installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          architecture: x64
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install --upgrade pyinstaller-hooks-contrib
+      - name: Build application
+        shell: pwsh
+        run: |
+          python -m PyInstaller --clean --noconfirm --onedir --windowed --name 'SFTP Manager' --icon 'sftp_manager/assets/app.ico' --add-data 'sftp_manager/assets;sftp_manager/assets' --add-data 'docker-sftp-server;docker-sftp-server' --collect-all cryptography --collect-all cffi --collect-all paramiko main.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Compile installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { choco install innosetup --yes --no-progress; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
+          if (!(Test-Path $iscc)) { throw 'Inno Setup compiler not found' }
+          & $iscc installer/setup.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Compress-Archive -Path 'dist/SFTP Manager' -DestinationPath 'release/SFTP_Manager_v0.9.9.6_Windows_x64_Portable.zip'
+          Get-ChildItem release -File | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content release/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SFTP-Manager-Windows-v0.9.9.6
+          path: release/
+          if-no-files-found: error

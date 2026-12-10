@@ -1,4 +1,4 @@
-# SFTP Manager v0.9.8.4 — Hotfix #4
+# SFTP Manager v0.9.9.3 — Hotfix #3
 
 A retro-style desktop client for secure file transfers, remote Linux administration and Docker management. Built with Python, PySide6 and Paramiko for the IT610 project.
 
@@ -68,3 +68,7 @@ Settings now uses General, Connections, Transfers, Appearance, Media Player, Doc
 
 ## Trusted Host Manager
 Settings → Security → Trusted Host Manager manages the shared ~/.ssh/known_hosts file. Independently verify a changed server fingerprint before removing its old key. Removal affects other OpenSSH clients; reconnect and approve the verified fingerprint. No automatic replacement.
+
+
+### Hotfix #5
+Drag folders between connected devices to copy recursively. Existing destination names are rejected; symbolic links are not supported. Dual-device windows use a compact dashboard below 1920 × 1080 logical pixels and a target minimum of 1400 × 760, limited by available screen space. Recent Activity is scrollable and Server Manager uses gridlines.
