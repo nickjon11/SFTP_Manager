@@ -60,6 +60,11 @@ jobs:
           python -c "import sys; sys.path.insert(0, 'app_source'); import sftp_manager.app; from cryptography.hazmat.bindings import _rust"
           python -m unittest discover -s tests
       - run: python packaging/build.py
+      - name: Prepare release directory
+        shell: python
+        run: |
+          from pathlib import Path
+          Path("release").mkdir(exist_ok=True)
       - name: Windows package and smoke tests
         if: runner.os == 'Windows'
         shell: pwsh
@@ -72,12 +77,15 @@ jobs:
           & $iscc installer/setup.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $target = Join-Path $env:RUNNER_TEMP 'SFTPInstallTest'
-          $p = Start-Process 'release/SFTP_Manager_v0.9.9.9_Windows_x64_Setup.exe' -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$target`"" -Wait -PassThru
+          $p = Start-Process 'release/SFTP_Manager_v1.0.0_Windows_x64_Setup.exe' -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$target`"" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw 'Installation failed' }
           $p = Start-Process "$target/SFTP Manager.exe" -ArgumentList '--packaging-smoke-test' -PassThru
           if (!$p.WaitForExit(60000)) { $p.Kill(); throw 'Installed startup timed out' }
           if ($p.ExitCode -ne 0) { throw 'Installed startup failed' }
-          Compress-Archive -Path 'dist/SFTP Manager' -DestinationPath 'release/SFTP_Manager_v0.9.9.9_Windows_x64_Portable.zip'
+          $p = Start-Process "$target/unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Uninstallation failed' }
+          if (Test-Path "$target/SFTP Manager.exe") { throw 'Uninstallation left executable' }
+          Compress-Archive -Path 'dist/SFTP Manager' -DestinationPath 'release/SFTP_Manager_v1.0.0_Windows_x64_Portable.zip'
       - name: macOS package and smoke tests
         if: runner.os == 'macOS'
         run: |
@@ -93,6 +101,8 @@ jobs:
           bash packaging/linux.sh
           sudo apt-get install -y ./release/*.deb
           xvfb-run -a sftp-manager --packaging-smoke-test
+          sudo apt-get remove -y sftp-manager
+          test ! -e /usr/bin/sftp-manager
       - name: Checksums
         shell: python
         run: |
@@ -103,6 +113,6 @@ jobs:
           (root/'SHA256SUMS.txt').write_text(''.join(f'{hashlib.file_digest(p.open("rb"), "sha256").hexdigest()}  {p.name}\n' for p in files))
       - uses: actions/upload-artifact@v4
         with:
-          name: SFTP-Manager-${{ matrix.label }}-v0.9.9.9
+          name: SFTP-Manager-${{ matrix.label }}-v1.0.0
           path: release/
           if-no-files-found: error

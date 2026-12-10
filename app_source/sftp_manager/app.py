@@ -408,10 +408,10 @@ class Manager(QMainWindow):
         self.remote_entries = []
         self.transfer_history = []
         self.connect_worker = None
-        self.setWindowTitle('SFTP Manager v0.9.9.9')
+        self.setWindowTitle('SFTP Manager v1.0.0')
         self.setWindowIcon(QIcon(str(ASSETS / 'app.ico')))
         self.resize(1440, 900)
-        self.setMinimumSize(1100, 740)
+        self.setMinimumSize(min(1280,self.screen().availableGeometry().width()), min(925,self.screen().availableGeometry().height()))
         self.make_ui()
         self.make_menus()
         self.apply_theme()
@@ -424,7 +424,7 @@ class Manager(QMainWindow):
         outer = QVBoxLayout(center)
         outer.setContentsMargins(5, 5, 5, 5)
         outer.setSpacing(5)
-        self.banner = QLabel('  SFTP MANAGER v0.9.9.9')
+        self.banner = QLabel('  SFTP MANAGER v1.0.0')
         self.banner.setObjectName('banner')
         self.banner.setMinimumHeight(36)
         outer.addWidget(self.banner)
@@ -436,7 +436,7 @@ class Manager(QMainWindow):
         self.top_tools = []
         for title, ico in [('Upload','upload'), ('Download','download'),
                            ('New Folder','folder'), ('Permissions','permissions'),
-                           ('Search','search'), ('Users','users'), ('Console','console_prompt'), ('Settings','settings'), ('Remote Desktop','computer')]:
+                           ('Search','search'), ('Users','users'), ('Console','console_prompt'), ('Remote Desktop','remote_desktop'), ('Settings','settings')]:
             self.top_tools.append(self.tool_button(tools, title, ico))
         tools.addStretch(1)
         self.console2_button=QToolButton(); self.console2_button.setText('Console 2'); self.console2_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon); self.console2_button.setObjectName('toolButton'); self.console2_button.setIcon(icon('console_prompt')); self.console2_button.setIconSize(QSize(38,38)); self.console2_button.setMinimumWidth(52); self.console2_button.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Preferred); self.console2_button.clicked.connect(lambda: self.secondary.open_console() if self.secondary and self.secondary.ssh else None); tools.insertWidget(7,self.console2_button); self.console2_button.hide()
@@ -2395,7 +2395,7 @@ class Manager(QMainWindow):
         elif name=='Generate Diagnostic Report':
             from .diagnostics import show_diagnostics
             show_diagnostics(self)
-        elif name=='About SFTP Manager':QMessageBox.about(self,'About SFTP Manager','Secure File Transfer Protocol (SFTP) Manager\nSFTP Manager v0.9.9.9\nIT610 Project - Jonathan Lachman - 2026.')
+        elif name=='About SFTP Manager':QMessageBox.about(self,'About SFTP Manager','Secure File Transfer Protocol (SFTP) Manager\nSFTP Manager v1.0.0\nIT610 Project - Jonathan Lachman - 2026.')
         else:self.demo_action(name)
 
     def open_deploy(self):
@@ -2612,10 +2612,10 @@ class Manager(QMainWindow):
         if self.primary or not hasattr(self,'dashboard_cards'):return
         dual=bool(self.dual_widgets)
         for button in self.top_tools+[self.console2_button]:
-            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon if self.width()<(1400 if dual else 1150) else Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-            button.setIconSize(QSize(28,28) if self.width()<(1400 if dual else 1150) else QSize(38,38))
+            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon if self.width()<(1500 if dual else 1280) else Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            button.setIconSize(QSize(28,28) if self.width()<(1500 if dual else 1280) else QSize(38,38))
         screen=self.screen().availableGeometry()
-        self.setMinimumSize(min(1400,screen.width()),min(760,screen.height())) if dual else self.setMinimumSize(1100,740)
+        self.setMinimumSize(min(1400,screen.width()),min(760,screen.height())) if dual else self.setMinimumSize(min(1280,screen.width()),min(925,screen.height()))
         compact=dual and (self.width()<1920 or self.height()<1080)
         for manager in (self,self.secondary):
             if not manager:continue

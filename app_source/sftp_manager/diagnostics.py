@@ -9,7 +9,7 @@ from PySide6.QtCore import qVersion
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFrame, QLabel, QCheckBox, QDialogButtonBox,
                                QFileDialog, QMessageBox, QPlainTextEdit, QPushButton)
 
-APP_VERSION = '0.9.9.9'
+APP_VERSION = '1.0.0'
 SECTIONS = ('Application and operating system', 'Python and dependency versions',
             'Display resolution and scaling', 'SSH / SFTP connection status',
             'Docker connectivity status', 'Recent activity result counts')

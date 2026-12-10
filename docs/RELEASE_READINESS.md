@@ -12,3 +12,9 @@ Test adaptive columns, explicit media context menus, dual-device audio drag/drop
 
 # v0.9.3 RC preview
 Based on the UI Update archive. Adds tabbed Help, persistent favorites, history, startup mode, log search, text export and timed refresh. Preserves prior console and deployment changes. This is an incomplete RC preview: Docker Hub authentication, backup/restore, privileged administration, historical record discovery, full log severity/date filtering, and comprehensive restructuring remain outstanding. No live GUI or server tests were performed in this environment. Client compatibility remains unverified.
+
+## v1.0.0 RC1
+Test sleep/wake, manual retry, timeout, disconnect during retry, dual-device isolation, experimental warning preference, and native installers. Integrated RDP remains pending; VNC is experimental. Keep school attribution until the planned post-December 24 transition.
+
+## v1.0.0 distribution gate
+RC1 user reported no additional bugs. Native installer builds and installed startup checks must pass on all four runners before publishing. Windows and Linux uninstall checks are required. macOS packages are unsigned/unnotarized unless separately signed. Older OS compatibility remains unverified. Integrated VNC is experimental; RDP uses external clients. School attribution retained for this release.

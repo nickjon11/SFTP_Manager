@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 echo =============================================
-echo   SFTP Manager v0.9.9.9 - Windows EXE Builder
+echo   SFTP Manager v1.0.0 - Windows EXE Builder
 echo   Recommended Python version: 3.13 x64
 echo =============================================
 where py >nul 2>&1

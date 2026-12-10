@@ -24,7 +24,7 @@ def build_settings(m,layout):
     def end(l):l.addStretch()
     l=page('General','Startup preferences apply on the next launch.')
     combo(l,'startup_mode','Startup window mode',['Maximized','Normal','Fullscreen'],'Maximized')
-    combo(l,'startup_page','Default startup page',['Dashboard','Server Manager','My Files'],'Dashboard');end(l)
+    combo(l,'startup_page','Default startup page',['Dashboard','Server Manager','My Files'],'Dashboard');check(l,'remote_desktop/hide_warning','Hide experimental Remote Desktop warning',False);end(l)
     l=page('Connections','Saved host, port and username are reused. Passwords are never saved.')
     check(l,'server_autosave','Automatically save connected servers',True,lambda v:m.server_manager.autosave.setChecked(v))
     check(l,'server_notifications','Notify when saved devices become reachable',True,lambda v:m.server_manager.notify.setChecked(v))
