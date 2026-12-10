@@ -7,5 +7,5 @@ args = [sys.executable, '-m', 'PyInstaller', '--clean', '--noconfirm', '--onedir
 if sys.platform == 'win32':
     args += ['--windowed', '--icon', 'app_source/sftp_manager/assets/app.ico']
 elif sys.platform == 'darwin':
-    args += ['--windowed', '--icon', 'app_source/sftp_manager/assets/app.ico', '--osx-bundle-identifier', 'com.jonathanlachman.sftpmanager']
+    args += ['--windowed', '--icon', 'app_source/sftp_manager/assets/app.icns', '--osx-bundle-identifier', 'com.jonathanlachman.sftpmanager']
 subprocess.run(args + ['main.py'], cwd=root, check=True)
