@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-version=0.9.9.7
+version=0.9.9.8
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
 mkdir -p "$root/DEBIAN" "$root/opt/sftp-manager" "$root/usr/bin" "$root/usr/share/applications" release

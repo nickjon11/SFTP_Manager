@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 echo =============================================
-echo   SFTP Manager v0.9.9.7 - Windows EXE Builder
+echo   SFTP Manager v0.9.9.8 - Windows EXE Builder
 echo   Recommended Python version: 3.13 x64
 echo =============================================
 where py >nul 2>&1
@@ -28,7 +28,7 @@ if errorlevel 1 goto fail
 ".venv313\Scripts\python.exe" -c "import cryptography.hazmat.bindings._rust; print('Cryptography OK')"
 if errorlevel 1 goto fail
 echo Building EXE (one-folder format for reliable DLL loading)...
-".venv313\Scripts\python.exe" -m PyInstaller --clean --noconfirm --onedir --windowed --name "SFTP Manager" --icon "sftp_manager\assets\app.ico" --add-data "sftp_manager\assets;sftp_manager/assets" --add-data "docker-sftp-server;docker-sftp-server" --paths . --collect-submodules sftp_manager --collect-all cryptography --collect-all cffi --collect-all paramiko main.py
+".venv313\Scripts\python.exe" packaging/build.py
 if errorlevel 1 goto fail
 echo.
 echo SUCCESS! Open dist\SFTP Manager\SFTP Manager.exe

@@ -1,0 +1,5 @@
+# Build and publish
+
+Canonical package: `app_source/sftp_manager`. The unique parent avoids case collisions with legacy root folders. `main.py` and `packaging/build.py` use this location. CI uses sparse checkout and validates the source before compiling. Do not copy into the old `Source/sftp_manager` directory.
+
+On WSL, extract this ZIP into a fresh directory, then copy into the existing clean repository with rsync (without --delete). Review `git ls-files` for legacy `SFTP_Manager/`, `sftp_manager/` and `Source/sftp_manager/` paths; remove those tracked directories after confirming no unique changes are present. Remove obsolete root documentation now consolidated under docs and old workflows after review. Stage app_source explicitly and check `git ls-files app_source/sftp_manager/app.py` before committing. Do not remove user data or untracked files. CI builds Windows EXE/ZIP, macOS PKG (two architectures), Linux DEB. Native builds and installed startup tests must pass before release. macOS signing/notarization and older OS compatibility remain unverified.
