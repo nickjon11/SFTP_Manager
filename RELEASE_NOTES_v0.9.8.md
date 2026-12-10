@@ -1,4 +1,0 @@
-# v0.9.8 Development #1
-Experimental two-device connections, independent consoles, split file browsing, stacked dashboard/users, and selected-file relay copy buttons. Single-click media playback and double-click download. This preview does not yet implement drag/drop, recursive copy, dual monitors, automatic promotion, or persistent relay cleanup. Disconnect targets the secondary first. GUI and live SSH testing pending.
-
-Updated preview: drag/drop regular files in either direction, relay queue with pause/cancel, persistent destination temporary-file cleanup, and two monitor columns (container metrics only). Folder recursion, direct host-to-host mode, automatic primary promotion, and secondary Docker management remain pending. Live GUI/SSH tests not performed. Existing destination files are refused. Primary loss leaves the second pane connected rather than promoting it.
