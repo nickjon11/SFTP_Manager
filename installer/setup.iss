@@ -1,4 +1,4 @@
-#define AppVersion "0.9.9.8"
+#define AppVersion "0.9.9.9"
 [Setup]
 AppId=SFTPManager.JonathanLachman
 AppName=SFTP Manager
@@ -11,7 +11,7 @@ PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\release
-OutputBaseFilename=SFTP_Manager_v0.9.9.8_Windows_x64_Setup
+OutputBaseFilename=SFTP_Manager_v0.9.9.9_Windows_x64_Setup
 SetupIconFile=..\app_source\sftp_manager\assets\app.ico
 UninstallDisplayIcon={app}\SFTP Manager.exe
 WizardStyle=modern
@@ -45,6 +45,6 @@ begin
   Sidebar.AutoSize := False;
   Sidebar.Font.Color := clWhite;
   Sidebar.Font.Size := 10;
-  Sidebar.Caption := 'SFTP Manager' + #13#10 + 'Installation Wizard' + #13#10#13#10 + 'Welcome' + #13#10 + 'Installation location' + #13#10 + 'System integration' + #13#10 + 'Ready to install' + #13#10 + 'Complete' + #13#10#13#10 + 'Jonathan Lachman' + #13#10 + 'Version 0.9.9.8';
+  Sidebar.Caption := 'SFTP Manager' + #13#10 + 'Installation Wizard' + #13#10#13#10 + 'Welcome' + #13#10 + 'Installation location' + #13#10 + 'System integration' + #13#10 + 'Ready to install' + #13#10 + 'Complete' + #13#10#13#10 + 'Jonathan Lachman' + #13#10 + 'Version 0.9.9.9';
   Sidebar.BringToFront;
 end;

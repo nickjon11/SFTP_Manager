@@ -1,0 +1,634 @@
+ .github/workflows/build-installer.yml                                       |   18 [32m+[m[31m-[m
+ HOTFIX_1_TESTING.md                                                         |    2 [31m-[m
+ HOTFIX_2_TESTING.md                                                         |    6 [31m-[m
+ HOTFIX_3_TESTING.md                                                         |   13 [31m-[m
+ RC1_STATUS.md                                                               |    2 [31m-[m
+ README.md                                                                   |   75 [32m+[m[31m-[m
+ SFTP_Manager/SFTP Manager.exe                                               |  Bin [31m5570988[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/MSVCP140.dll                                 |  Bin [31m549176[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/MSVCP140_1.dll                               |  Bin [31m27448[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/MSVCP140_2.dll                               |  Bin [31m271672[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/Qt6Core.dll                                  |  Bin [31m10472760[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/Qt6Gui.dll                                   |  Bin [31m9683256[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/Qt6Network.dll                               |  Bin [31m1780536[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/Qt6OpenGL.dll                                |  Bin [31m1989944[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/Qt6Pdf.dll                                   |  Bin [31m4623672[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/Qt6Qml.dll                                   |  Bin [31m5390136[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/Qt6QmlMeta.dll                               |  Bin [31m158520[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/Qt6QmlModels.dll                             |  Bin [31m1021752[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/Qt6QmlWorkerScript.dll                       |  Bin [31m80184[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/Qt6Quick.dll                                 |  Bin [31m6752568[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/Qt6Svg.dll                                   |  Bin [31m608056[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/Qt6VirtualKeyboard.dll                       |  Bin [31m424248[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/Qt6Widgets.dll                               |  Bin [31m6520120[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/QtCore.pyd                                   |  Bin [31m3521336[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/QtGui.pyd                                    |  Bin [31m3936056[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/QtNetwork.pyd                                |  Bin [31m1039672[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/QtWidgets.pyd                                |  Bin [31m4911416[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/VCRUNTIME140.dll                             |  Bin [31m116024[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/VCRUNTIME140_1.dll                           |  Bin [31m41272[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/opengl32sw.dll                               |  Bin [31m20639544[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/plugins/generic/qtuiotouchplugin.dll         |  Bin [31m102712[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/plugins/iconengines/qsvgicon.dll             |  Bin [31m72504[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/plugins/imageformats/qgif.dll                |  Bin [31m48440[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/plugins/imageformats/qicns.dll               |  Bin [31m56632[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/plugins/imageformats/qico.dll                |  Bin [31m47416[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/plugins/imageformats/qjpeg.dll               |  Bin [31m592696[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/plugins/imageformats/qpdf.dll                |  Bin [31m42296[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/plugins/imageformats/qsvg.dll                |  Bin [31m40248[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/plugins/imageformats/qtga.dll                |  Bin [31m39224[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/plugins/imageformats/qtiff.dll               |  Bin [31m991032[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/plugins/imageformats/qwbmp.dll               |  Bin [31m36664[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/plugins/imageformats/qwebp.dll               |  Bin [31m566072[m -> [32m0[m bytes
+ .../_internal/PySide6/plugins/networkinformation/qnetworklistmanager.dll    |  Bin [31m79160[m -> [32m0[m bytes
+ .../PySide6/plugins/platforminputcontexts/qtvirtualkeyboardplugin.dll       |  Bin [31m36664[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/plugins/platforms/qdirect2d.dll              |  Bin [31m1082168[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/plugins/platforms/qminimal.dll               |  Bin [31m62264[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/plugins/platforms/qoffscreen.dll             |  Bin [31m111928[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/plugins/platforms/qwindows.dll               |  Bin [31m1001784[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/plugins/styles/qmodernwindowsstyle.dll       |  Bin [31m241464[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/plugins/tls/qcertonlybackend.dll             |  Bin [31m105784[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/plugins/tls/qopensslbackend.dll              |  Bin [31m317752[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/plugins/tls/qschannelbackend.dll             |  Bin [31m249144[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/pyside6.abi3.dll                             |  Bin [31m262968[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_ar.qm                        |  Bin [31m104[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_bg.qm                        |  Bin [31m91[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_ca.qm                        |  Bin [31m91[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_cs.qm                        |  Bin [31m95[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_da.qm                        |  Bin [31m91[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_de.qm                        |  Bin [31m91[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_en.qm                        |  Bin [31m33[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_es.qm                        |  Bin [31m91[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_fa.qm                        |  Bin [31m84[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_fi.qm                        |  Bin [31m91[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_fr.qm                        |  Bin [31m91[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_gd.qm                        |  Bin [31m70[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_gl.qm                        |  Bin [31m323590[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_he.qm                        |  Bin [31m57[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_help_ar.qm                   |  Bin [31m8743[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_help_bg.qm                   |  Bin [31m10599[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_help_ca.qm                   |  Bin [31m7435[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_help_cs.qm                   |  Bin [31m15297[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_help_da.qm                   |  Bin [31m4795[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_help_de.qm                   |  Bin [31m7569[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_help_en.qm                   |  Bin [31m33[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_help_es.qm                   |  Bin [31m10704[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_help_fr.qm                   |  Bin [31m3573[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_help_gl.qm                   |  Bin [31m10891[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_help_hr.qm                   |  Bin [31m5170[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_help_hu.qm                   |  Bin [31m7255[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_help_it.qm                   |  Bin [31m10612[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_help_ja.qm                   |  Bin [31m7917[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_help_ka.qm                   |  Bin [31m7091[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_help_kk.qm                   |  Bin [31m6971[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_help_ko.qm                   |  Bin [31m5708[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_help_nl.qm                   |  Bin [31m5087[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_help_nn.qm                   |  Bin [31m6934[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_help_pl.qm                   |  Bin [31m9673[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_help_pt_BR.qm                |  Bin [31m16030[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_help_ru.qm                   |  Bin [31m7288[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_help_sk.qm                   |  Bin [31m10388[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_help_sl.qm                   |  Bin [31m10363[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_help_sv.qm                   |  Bin [31m6934[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_help_tr.qm                   |  Bin [31m6723[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_help_uk.qm                   |  Bin [31m9750[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_help_zh_CN.qm                |  Bin [31m5115[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_help_zh_TW.qm                |  Bin [31m5160[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_hr.qm                        |  Bin [31m102[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_hu.qm                        |  Bin [31m84[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_it.qm                        |  Bin [31m91[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_ja.qm                        |  Bin [31m84[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_ka.qm                        |  Bin [31m94[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_kk.qm                        |  Bin [31m86[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_ko.qm                        |  Bin [31m84[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_lg.qm                        |  Bin [31m57[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_lt.qm                        |  Bin [31m165383[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_lv.qm                        |  Bin [31m63[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_nl.qm                        |  Bin [31m91[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_nn.qm                        |  Bin [31m91[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_pl.qm                        |  Bin [31m99[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_pt_BR.qm                     |  Bin [31m106[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_pt_PT.qm                     |  Bin [31m70334[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_ru.qm                        |  Bin [31m102[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_sk.qm                        |  Bin [31m95[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_sl.qm                        |  Bin [31m228428[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_sv.qm                        |  Bin [31m91[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_tr.qm                        |  Bin [31m84[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_uk.qm                        |  Bin [31m102[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_zh_CN.qm                     |  Bin [31m99[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qt_zh_TW.qm                     |  Bin [31m99[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_ar.qm                    |  Bin [31m160017[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_bg.qm                    |  Bin [31m165337[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_ca.qm                    |  Bin [31m269007[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_cs.qm                    |  Bin [31m174701[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_da.qm                    |  Bin [31m181387[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_de.qm                    |  Bin [31m224345[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_en.qm                    |  Bin [31m33[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_es.qm                    |  Bin [31m165170[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_fa.qm                    |  Bin [31m148156[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_fi.qm                    |  Bin [31m179941[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_fr.qm                    |  Bin [31m159463[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_gd.qm                    |  Bin [31m189580[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_he.qm                    |  Bin [31m138690[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_hr.qm                    |  Bin [31m149711[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_hu.qm                    |  Bin [31m205885[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_it.qm                    |  Bin [31m161166[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_ja.qm                    |  Bin [31m129913[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_ka.qm                    |  Bin [31m201105[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_kk.qm                    |  Bin [31m259281[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_ko.qm                    |  Bin [31m156799[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_lg.qm                    |  Bin [31m315764[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_lv.qm                    |  Bin [31m153608[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_nl.qm                    |  Bin [31m202861[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_nn.qm                    |  Bin [31m196411[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_pl.qm                    |  Bin [31m162962[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_pt_BR.qm                 |  Bin [31m290955[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_ru.qm                    |  Bin [31m203767[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_sk.qm                    |  Bin [31m125763[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_sv.qm                    |  Bin [31m249963[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_tr.qm                    |  Bin [31m248720[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_uk.qm                    |  Bin [31m158274[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_zh_CN.qm                 |  Bin [31m147222[m -> [32m0[m bytes
+ SFTP_Manager/_internal/PySide6/translations/qtbase_zh_TW.qm                 |  Bin [31m126185[m -> [32m0[m bytes
+ SFTP_Manager/_internal/VCRUNTIME140.dll                                     |  Bin [31m178616[m -> [32m0[m bytes
+ SFTP_Manager/_internal/VCRUNTIME140_1.dll                                   |  Bin [31m50112[m -> [32m0[m bytes
+ SFTP_Manager/_internal/_asyncio.pyd                                         |  Bin [31m72928[m -> [32m0[m bytes
+ SFTP_Manager/_internal/_bz2.pyd                                             |  Bin [31m86752[m -> [32m0[m bytes
+ SFTP_Manager/_internal/_cffi_backend.cp313-win_amd64.pyd                    |  Bin [31m180736[m -> [32m0[m bytes
+ SFTP_Manager/_internal/_ctypes.pyd                                          |  Bin [31m134368[m -> [32m0[m bytes
+ SFTP_Manager/_internal/_decimal.pyd                                         |  Bin [31m286432[m -> [32m0[m bytes
+ SFTP_Manager/_internal/_hashlib.pyd                                         |  Bin [31m69344[m -> [32m0[m bytes
+ SFTP_Manager/_internal/_lzma.pyd                                            |  Bin [31m159456[m -> [32m0[m bytes
+ SFTP_Manager/_internal/_multiprocessing.pyd                                 |  Bin [31m38112[m -> [32m0[m bytes
+ SFTP_Manager/_internal/_overlapped.pyd                                      |  Bin [31m57568[m -> [32m0[m bytes
+ SFTP_Manager/_internal/_queue.pyd                                           |  Bin [31m35552[m -> [32m0[m bytes
+ SFTP_Manager/_internal/_socket.pyd                                          |  Bin [31m86752[m -> [32m0[m bytes
+ SFTP_Manager/_internal/_ssl.pyd                                             |  Bin [31m190688[m -> [32m0[m bytes
+ SFTP_Manager/_internal/_wmi.pyd                                             |  Bin [31m39648[m -> [32m0[m bytes
+ SFTP_Manager/_internal/base_library.zip                                     |  Bin [31m1409453[m -> [32m0[m bytes
+ SFTP_Manager/_internal/bcrypt/_bcrypt.pyd                                   |  Bin [31m305152[m -> [32m0[m bytes
+ SFTP_Manager/_internal/cffi-2.1.1.dist-info/INSTALLER                       |    1 [31m-[m
+ SFTP_Manager/_internal/cffi-2.1.1.dist-info/METADATA                        |   67 [31m-[m
+ SFTP_Manager/_internal/cffi-2.1.1.dist-info/RECORD                          |   53 [31m-[m
+ SFTP_Manager/_internal/cffi-2.1.1.dist-info/WHEEL                           |    5 [31m-[m
+ SFTP_Manager/_internal/cffi-2.1.1.dist-info/entry_points.txt                |    5 [31m-[m
+ SFTP_Manager/_internal/cffi-2.1.1.dist-info/licenses/LICENSE                |   23 [31m-[m
+ SFTP_Manager/_internal/cffi-2.1.1.dist-info/top_level.txt                   |    2 [31m-[m
+ SFTP_Manager/_internal/cffi/__init__.py                                     |   14 [31m-[m
+ SFTP_Manager/_internal/cffi/_cffi_errors.h                                  |  135 [31m--[m
+ SFTP_Manager/_internal/cffi/_cffi_gen_src.py                                |  216 [31m---[m
+ SFTP_Manager/_internal/cffi/_cffi_include.h                                 |  397 [31m----[m
+ SFTP_Manager/_internal/cffi/_embedding.h                                    |  512 [31m------[m
+ SFTP_Manager/_internal/cffi/_imp_emulation.py                               |   83 [31m-[m
+ SFTP_Manager/_internal/cffi/_shimmed_dist_utils.py                          |   45 [31m-[m
+ SFTP_Manager/_internal/cffi/api.py                                          |  960 [31m----------[m
+ SFTP_Manager/_internal/cffi/backend_ctypes.py                               | 1120 [31m------------[m
+ SFTP_Manager/_internal/cffi/cffi_opcode.py                                  |  187 [31m--[m
+ SFTP_Manager/_internal/cffi/commontypes.py                                  |   82 [31m-[m
+ SFTP_Manager/_internal/cffi/cparser.py                                      | 1014 [31m----------[m
+ SFTP_Manager/_internal/cffi/error.py                                        |   31 [31m-[m
+ SFTP_Manager/_internal/cffi/ffiplatform.py                                  |  113 [31m--[m
+ SFTP_Manager/_internal/cffi/gen_src.py                                      |    5 [31m-[m
+ SFTP_Manager/_internal/cffi/lock.py                                         |   30 [31m-[m
+ SFTP_Manager/_internal/cffi/model.py                                        |  617 [31m-------[m
+ SFTP_Manager/_internal/cffi/parse_c_type.h                                  |  181 [31m--[m
+ SFTP_Manager/_internal/cffi/pkgconfig.py                                    |  121 [31m--[m
+ SFTP_Manager/_internal/cffi/recompiler.py                                   | 1586 [31m----------------[m
+ SFTP_Manager/_internal/cffi/setuptools_ext.py                               |  231 [31m---[m
+ SFTP_Manager/_internal/cffi/vengine_cpy.py                                  | 1058 [31m-----------[m
+ SFTP_Manager/_internal/cffi/vengine_gen.py                                  |  679 [31m-------[m
+ SFTP_Manager/_internal/cffi/verifier.py                                     |  306 [31m----[m
+ SFTP_Manager/_internal/cryptography-50.0.2.dist-info/INSTALLER              |    1 [31m-[m
+ SFTP_Manager/_internal/cryptography-50.0.2.dist-info/METADATA               |  111 [31m--[m
+ SFTP_Manager/_internal/cryptography-50.0.2.dist-info/RECORD                 |  199 [31m--[m
+ SFTP_Manager/_internal/cryptography-50.0.2.dist-info/WHEEL                  |    4 [31m-[m
+ SFTP_Manager/_internal/cryptography-50.0.2.dist-info/licenses/LICENSE       |    3 [31m-[m
+ .../_internal/cryptography-50.0.2.dist-info/licenses/LICENSE.APACHE         |  202 [31m--[m
+ SFTP_Manager/_internal/cryptography-50.0.2.dist-info/licenses/LICENSE.BSD   |   27 [31m-[m
+ .../cryptography-50.0.2.dist-info/sboms/cryptography-rust.cyclonedx.json    | 1365 [31m--------------[m
+ SFTP_Manager/_internal/cryptography-50.0.2.dist-info/sboms/sbom.json        |   43 [31m-[m
+ SFTP_Manager/_internal/cryptography/__about__.py                            |   17 [31m-[m
+ SFTP_Manager/_internal/cryptography/__init__.py                             |   13 [31m-[m
+ SFTP_Manager/_internal/cryptography/cobblestone.py                          |   21 [31m-[m
+ SFTP_Manager/_internal/cryptography/exceptions.py                           |   52 [31m-[m
+ SFTP_Manager/_internal/cryptography/fernet.py                               |  240 [31m---[m
+ SFTP_Manager/_internal/cryptography/hazmat/__init__.py                      |   13 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/_oid.py                          |  373 [31m----[m
+ SFTP_Manager/_internal/cryptography/hazmat/asn1/__init__.py                 |   47 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/asn1/asn1.py                     |  533 [31m------[m
+ SFTP_Manager/_internal/cryptography/hazmat/backends/__init__.py             |   13 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/backends/openssl/__init__.py     |    9 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/backends/openssl/backend.py      |  309 [31m----[m
+ SFTP_Manager/_internal/cryptography/hazmat/bindings/__init__.py             |    5 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/bindings/_rust.pyd               |  Bin [31m9897472[m -> [32m0[m bytes
+ SFTP_Manager/_internal/cryptography/hazmat/bindings/_rust/__init__.pyi      |   67 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/bindings/_rust/_openssl.pyi      |    8 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/bindings/_rust/asn1.pyi          |    7 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/bindings/_rust/cobblestone.pyi   |   33 [31m-[m
+ .../_internal/cryptography/hazmat/bindings/_rust/declarative_asn1.pyi       |  133 [31m--[m
+ SFTP_Manager/_internal/cryptography/hazmat/bindings/_rust/exceptions.pyi    |   17 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/bindings/_rust/ocsp.pyi          |  117 [31m--[m
+ .../_internal/cryptography/hazmat/bindings/_rust/openssl/__init__.pyi       |   82 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/bindings/_rust/openssl/aead.pyi  |  189 [31m--[m
+ .../_internal/cryptography/hazmat/bindings/_rust/openssl/ciphers.pyi        |   38 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/bindings/_rust/openssl/cmac.pyi  |   18 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/bindings/_rust/openssl/dh.pyi    |   51 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/bindings/_rust/openssl/dsa.pyi   |   41 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/bindings/_rust/openssl/ec.pyi    |   52 [31m-[m
+ .../_internal/cryptography/hazmat/bindings/_rust/openssl/ed25519.pyi        |   13 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/bindings/_rust/openssl/ed448.pyi |   13 [31m-[m
+ .../_internal/cryptography/hazmat/bindings/_rust/openssl/hashes.pyi         |   30 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/bindings/_rust/openssl/hmac.pyi  |   22 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/bindings/_rust/openssl/hpke.pyi  |  109 [31m--[m
+ SFTP_Manager/_internal/cryptography/hazmat/bindings/_rust/openssl/kdf.pyi   |  205 [31m---[m
+ SFTP_Manager/_internal/cryptography/hazmat/bindings/_rust/openssl/keys.pyi  |   34 [31m-[m
+ .../_internal/cryptography/hazmat/bindings/_rust/openssl/keywrap.pyi        |   28 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/bindings/_rust/openssl/mldsa.pyi |   35 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/bindings/_rust/openssl/mlkem.pyi |   18 [31m-[m
+ .../_internal/cryptography/hazmat/bindings/_rust/openssl/poly1305.pyi       |   15 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/bindings/_rust/openssl/rsa.pyi   |   55 [31m-[m
+ .../_internal/cryptography/hazmat/bindings/_rust/openssl/x25519.pyi         |   13 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/bindings/_rust/openssl/x448.pyi  |   13 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/bindings/_rust/pkcs12.pyi        |   52 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/bindings/_rust/pkcs7.pyi         |   50 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/bindings/_rust/test_support.pyi  |   23 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/bindings/_rust/x509.pyi          |  313 [31m----[m
+ SFTP_Manager/_internal/cryptography/hazmat/bindings/openssl/__init__.py     |    5 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/bindings/openssl/_conditional.py |  199 [31m--[m
+ SFTP_Manager/_internal/cryptography/hazmat/bindings/openssl/binding.py      |  107 [31m--[m
+ SFTP_Manager/_internal/cryptography/hazmat/decrepit/__init__.py             |    5 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/decrepit/ciphers/__init__.py     |    5 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/decrepit/ciphers/algorithms.py   |  145 [31m--[m
+ SFTP_Manager/_internal/cryptography/hazmat/decrepit/ciphers/modes.py        |   53 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/__init__.py           |    5 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/_asymmetric.py        |   19 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/_cipheralgorithm.py   |   60 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/_modes.py             |  105 [31m--[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/_serialization.py     |  136 [31m--[m
+ .../_internal/cryptography/hazmat/primitives/asymmetric/__init__.py         |    5 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/asymmetric/dh.py      |  253 [31m---[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/asymmetric/dsa.py     |  179 [31m--[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/asymmetric/ec.py      |  369 [31m----[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/asymmetric/ed25519.py |  116 [31m--[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/asymmetric/ed448.py   |  143 [31m--[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/asymmetric/mldsa.py   |  505 [31m-----[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/asymmetric/mlkem.py   |  278 [31m---[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/asymmetric/padding.py |  141 [31m--[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/asymmetric/rsa.py     |  295 [31m---[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/asymmetric/types.py   |   94 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/asymmetric/utils.py   |   28 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/asymmetric/x25519.py  |  134 [31m--[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/asymmetric/x448.py    |  137 [31m--[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/ciphers/__init__.py   |   27 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/ciphers/aead.py       |   23 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/ciphers/algorithms.py |  138 [31m--[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/ciphers/base.py       |  146 [31m--[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/ciphers/modes.py      |  192 [31m--[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/cmac.py               |   10 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/constant_time.py      |   14 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/hashes.py             |  357 [31m----[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/hmac.py               |   13 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/hpke.py               |   27 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/kdf/__init__.py       |   32 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/kdf/argon2.py         |   17 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/kdf/concatkdf.py      |   16 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/kdf/hkdf.py           |   16 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/kdf/kbkdf.py          |   26 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/kdf/pbkdf2.py         |   13 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/kdf/scrypt.py         |   19 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/kdf/x963kdf.py        |   13 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/keywrap.py            |   25 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/padding.py            |   69 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/poly1305.py           |   11 [31m-[m
+ .../_internal/cryptography/hazmat/primitives/serialization/__init__.py      |   85 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/serialization/base.py |   16 [31m-[m
+ .../_internal/cryptography/hazmat/primitives/serialization/pkcs12.py        |  176 [31m--[m
+ .../_internal/cryptography/hazmat/primitives/serialization/pkcs7.py         |  412 [31m-----[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/serialization/ssh.py  | 1615 [31m----------------[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/twofactor/__init__.py |    9 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/twofactor/hotp.py     |  101 [31m-[m
+ SFTP_Manager/_internal/cryptography/hazmat/primitives/twofactor/totp.py     |   56 [31m-[m
+ SFTP_Manager/_internal/cryptography/py.typed                                |    0
+ SFTP_Manager/_internal/cryptography/utils.py                                |  136 [31m--[m
+ SFTP_Manager/_internal/cryptography/x509/__init__.py                        |  270 [31m---[m
+ SFTP_Manager/_internal/cryptography/x509/base.py                            |  834 [31m---------[m
+ SFTP_Manager/_internal/cryptography/x509/certificate_transparency.py        |   35 [31m-[m
+ SFTP_Manager/_internal/cryptography/x509/extensions.py                      | 2533 [31m-------------------------[m
+ SFTP_Manager/_internal/cryptography/x509/general_name.py                    |  281 [31m---[m
+ SFTP_Manager/_internal/cryptography/x509/name.py                            |  489 [31m-----[m
+ SFTP_Manager/_internal/cryptography/x509/ocsp.py                            |  379 [31m----[m
+ SFTP_Manager/_internal/cryptography/x509/oid.py                             |   37 [31m-[m
+ SFTP_Manager/_internal/cryptography/x509/verification.py                    |   34 [31m-[m
+ SFTP_Manager/_internal/invoke-3.0.3.dist-info/INSTALLER                     |    1 [31m-[m
+ SFTP_Manager/_internal/invoke-3.0.3.dist-info/METADATA                      |   74 [31m-[m
+ SFTP_Manager/_internal/invoke-3.0.3.dist-info/RECORD                        |  107 [31m--[m
+ SFTP_Manager/_internal/invoke-3.0.3.dist-info/WHEEL                         |    5 [31m-[m
+ SFTP_Manager/_internal/invoke-3.0.3.dist-info/entry_points.txt              |    3 [31m-[m
+ SFTP_Manager/_internal/invoke-3.0.3.dist-info/licenses/LICENSE              |   22 [31m-[m
+ SFTP_Manager/_internal/invoke-3.0.3.dist-info/top_level.txt                 |    1 [31m-[m
+ SFTP_Manager/_internal/libcrypto-3.dll                                      |  Bin [31m6021880[m -> [32m0[m bytes
+ SFTP_Manager/_internal/libffi-8.dll                                         |  Bin [31m39696[m -> [32m0[m bytes
+ SFTP_Manager/_internal/libssl-3.dll                                         |  Bin [31m1308920[m -> [32m0[m bytes
+ SFTP_Manager/_internal/nacl/_sodium.pyd                                     |  Bin [31m405504[m -> [32m0[m bytes
+ SFTP_Manager/_internal/nacl/py.typed                                        |    0
+ SFTP_Manager/_internal/paramiko-4.0.0.dist-info/INSTALLER                   |    1 [31m-[m
+ SFTP_Manager/_internal/paramiko-4.0.0.dist-info/METADATA                    |   88 [31m-[m
+ SFTP_Manager/_internal/paramiko-4.0.0.dist-info/RECORD                      |   95 [31m-[m
+ SFTP_Manager/_internal/paramiko-4.0.0.dist-info/REQUESTED                   |    0
+ SFTP_Manager/_internal/paramiko-4.0.0.dist-info/WHEEL                       |    5 [31m-[m
+ SFTP_Manager/_internal/paramiko-4.0.0.dist-info/licenses/LICENSE            |  504 [31m-----[m
+ SFTP_Manager/_internal/paramiko-4.0.0.dist-info/top_level.txt               |    1 [31m-[m
+ SFTP_Manager/_internal/paramiko/__init__.py                                 |  120 [31m--[m
+ SFTP_Manager/_internal/paramiko/_winapi.py                                  |  413 [31m-----[m
+ SFTP_Manager/_internal/paramiko/agent.py                                    |  497 [31m-----[m
+ SFTP_Manager/_internal/paramiko/auth_handler.py                             | 1092 [31m-----------[m
+ SFTP_Manager/_internal/paramiko/auth_strategy.py                            |  306 [31m----[m
+ SFTP_Manager/_internal/paramiko/ber.py                                      |  139 [31m--[m
+ SFTP_Manager/_internal/paramiko/buffered_pipe.py                            |  212 [31m---[m
+ SFTP_Manager/_internal/paramiko/channel.py                                  | 1390 [31m--------------[m
+ SFTP_Manager/_internal/paramiko/client.py                                   |  889 [31m---------[m
+ SFTP_Manager/_internal/paramiko/common.py                                   |  245 [31m---[m
+ SFTP_Manager/_internal/paramiko/compress.py                                 |   40 [31m-[m
+ SFTP_Manager/_internal/paramiko/config.py                                   |  696 [31m-------[m
+ SFTP_Manager/_internal/paramiko/ecdsakey.py                                 |  339 [31m----[m
+ SFTP_Manager/_internal/paramiko/ed25519key.py                               |  212 [31m---[m
+ SFTP_Manager/_internal/paramiko/file.py                                     |  528 [31m------[m
+ SFTP_Manager/_internal/paramiko/hostkeys.py                                 |  384 [31m----[m
+ SFTP_Manager/_internal/paramiko/kex_curve25519.py                           |  131 [31m--[m
+ SFTP_Manager/_internal/paramiko/kex_ecdh_nist.py                            |  151 [31m--[m
+ SFTP_Manager/_internal/paramiko/kex_gex.py                                  |  288 [31m---[m
+ SFTP_Manager/_internal/paramiko/kex_group1.py                               |  155 [31m--[m
+ SFTP_Manager/_internal/paramiko/kex_group14.py                              |   40 [31m-[m
+ SFTP_Manager/_internal/paramiko/kex_group16.py                              |   35 [31m-[m
+ SFTP_Manager/_internal/paramiko/kex_gss.py                                  |  686 [31m-------[m
+ SFTP_Manager/_internal/paramiko/message.py                                  |  318 [31m----[m
+ SFTP_Manager/_internal/paramiko/packet.py                                   |  696 [31m-------[m
+ SFTP_Manager/_internal/paramiko/pipe.py                                     |  148 [31m--[m
+ SFTP_Manager/_internal/paramiko/pkey.py                                     |  955 [31m----------[m
+ SFTP_Manager/_internal/paramiko/primes.py                                   |  148 [31m--[m
+ SFTP_Manager/_internal/paramiko/proxy.py                                    |  134 [31m--[m
+ SFTP_Manager/_internal/paramiko/rsakey.py                                   |  227 [31m---[m
+ SFTP_Manager/_internal/paramiko/server.py                                   |  732 [31m--------[m
+ SFTP_Manager/_internal/paramiko/sftp.py                                     |  224 [31m---[m
+ SFTP_Manager/_internal/paramiko/sftp_attr.py                                |  239 [31m---[m
+ SFTP_Manager/_internal/paramiko/sftp_client.py                              |  965 [31m----------[m
+ SFTP_Manager/_internal/paramiko/sftp_file.py                                |  594 [31m------[m
+ SFTP_Manager/_internal/paramiko/sftp_handle.py                              |  196 [31m--[m
+ SFTP_Manager/_internal/paramiko/sftp_server.py                              |  537 [31m------[m
+ SFTP_Manager/_internal/paramiko/sftp_si.py                                  |  316 [31m----[m
+ SFTP_Manager/_internal/paramiko/ssh_exception.py                            |  250 [31m---[m
+ SFTP_Manager/_internal/paramiko/ssh_gss.py                                  |  772 [31m--------[m
+ SFTP_Manager/_internal/paramiko/transport.py                                | 3456 [31m-----------------------------------[m
+ SFTP_Manager/_internal/paramiko/util.py                                     |  336 [31m----[m
+ SFTP_Manager/_internal/paramiko/win_openssh.py                              |   56 [31m-[m
+ SFTP_Manager/_internal/paramiko/win_pageant.py                              |  138 [31m--[m
+ SFTP_Manager/_internal/pyexpat.pyd                                          |  Bin [31m200416[m -> [32m0[m bytes
+ SFTP_Manager/_internal/python3.dll                                          |  Bin [31m72416[m -> [32m0[m bytes
+ SFTP_Manager/_internal/python313.dll                                        |  Bin [31m6142688[m -> [32m0[m bytes
+ SFTP_Manager/_internal/select.pyd                                           |  Bin [31m32992[m -> [32m0[m bytes
+ SFTP_Manager/_internal/setuptools/_vendor/jaraco/text/Lorem ipsum.txt       |    2 [31m-[m
+ SFTP_Manager/_internal/shiboken6/MSVCP140.dll                               |  Bin [31m549176[m -> [32m0[m bytes
+ SFTP_Manager/_internal/shiboken6/Shiboken.pyd                               |  Bin [31m33080[m -> [32m0[m bytes
+ SFTP_Manager/_internal/shiboken6/VCRUNTIME140.dll                           |  Bin [31m116024[m -> [32m0[m bytes
+ SFTP_Manager/_internal/shiboken6/VCRUNTIME140_1.dll                         |  Bin [31m41272[m -> [32m0[m bytes
+ SFTP_Manager/_internal/shiboken6/shiboken6.abi3.dll                         |  Bin [31m399672[m -> [32m0[m bytes
+ SFTP_Manager/_internal/unicodedata.pyd                                      |  Bin [31m712416[m -> [32m0[m bytes
+ SFTP_Manager/app.py                                                         | 2894 [31m-----------------------------[m
+ SFTP_Manager/assets/activity.png                                            |  Bin [31m650[m -> [32m0[m bytes
+ SFTP_Manager/assets/app.ico                                                 |  Bin [31m4656[m -> [32m0[m bytes
+ SFTP_Manager/assets/computer.png                                            |  Bin [31m525[m -> [32m0[m bytes
+ SFTP_Manager/assets/connect.png                                             |  Bin [31m629[m -> [32m0[m bytes
+ SFTP_Manager/assets/disconnect.png                                          |  Bin [31m406[m -> [32m0[m bytes
+ SFTP_Manager/assets/docker.png                                              |  Bin [31m291[m -> [32m0[m bytes
+ SFTP_Manager/assets/download.png                                            |  Bin [31m377[m -> [32m0[m bytes
+ SFTP_Manager/assets/file_small.png                                          |  Bin [31m650[m -> [32m0[m bytes
+ SFTP_Manager/assets/folder.png                                              |  Bin [31m309[m -> [32m0[m bytes
+ SFTP_Manager/assets/folder_open.png                                         |  Bin [31m604[m -> [32m0[m bytes
+ SFTP_Manager/assets/globe.gif                                               |  Bin [31m25180[m -> [32m0[m bytes
+ SFTP_Manager/assets/large_icons.png                                         |  Bin [31m226[m -> [32m0[m bytes
+ SFTP_Manager/assets/network.png                                             |  Bin [31m1294[m -> [32m0[m bytes
+ SFTP_Manager/assets/permissions.png                                         |  Bin [31m561[m -> [32m0[m bytes
+ SFTP_Manager/assets/retro_globe.gif                                         |  Bin [31m45221[m -> [32m0[m bytes
+ SFTP_Manager/assets/search.png                                              |  Bin [31m430[m -> [32m0[m bytes
+ SFTP_Manager/assets/server.png                                              |  Bin [31m598[m -> [32m0[m bytes
+ SFTP_Manager/assets/settings.png                                            |  Bin [31m510[m -> [32m0[m bytes
+ SFTP_Manager/assets/small_icons.png                                         |  Bin [31m237[m -> [32m0[m bytes
+ SFTP_Manager/assets/tool.png                                                |  Bin [31m615[m -> [32m0[m bytes
+ SFTP_Manager/assets/upload.png                                              |  Bin [31m371[m -> [32m0[m bytes
+ SFTP_Manager/assets/users.png                                               |  Bin [31m519[m -> [32m0[m bytes
+ SFTP_Manager/deploy.py                                                      |  253 [31m---[m
+ SFTP_Manager/dual.py                                                        |  171 [31m--[m
+ SFTP_Manager/help_center.py                                                 |  121 [31m--[m
+ SFTP_Manager/media_bridge.py                                                |   58 [31m-[m
+ SFTP_Manager/preferences_ui.py                                              |   85 [31m-[m
+ SFTP_Manager/server_manager.py                                              |  274 [31m---[m
+ SFTP_Manager/trusted_hosts.py                                               |  128 [31m--[m
+ Source/main.py                                                              |    4 [31m-[m
+ Source/sftp_manager/__init__.py                                             |    0
+ Source/sftp_manager/administration.py                                       |   51 [31m-[m
+ Source/sftp_manager/assets/activity.png                                     |  Bin [31m650[m -> [32m0[m bytes
+ Source/sftp_manager/assets/app.ico                                          |  Bin [31m4656[m -> [32m0[m bytes
+ Source/sftp_manager/assets/computer.png                                     |  Bin [31m525[m -> [32m0[m bytes
+ Source/sftp_manager/assets/connect.png                                      |  Bin [31m629[m -> [32m0[m bytes
+ Source/sftp_manager/assets/connect_dark.png                                 |  Bin [31m52684[m -> [32m0[m bytes
+ Source/sftp_manager/assets/connect_light.png                                |  Bin [31m60555[m -> [32m0[m bytes
+ Source/sftp_manager/assets/console_clock.png                                |  Bin [31m386[m -> [32m0[m bytes
+ Source/sftp_manager/assets/console_help.png                                 |  Bin [31m364[m -> [32m0[m bytes
+ Source/sftp_manager/assets/console_prompt.png                               |  Bin [31m382[m -> [32m0[m bytes
+ Source/sftp_manager/assets/disconnect.png                                   |  Bin [31m406[m -> [32m0[m bytes
+ Source/sftp_manager/assets/docker.png                                       |  Bin [31m291[m -> [32m0[m bytes
+ Source/sftp_manager/assets/docker_hub.png                                   |  Bin [31m378[m -> [32m0[m bytes
+ Source/sftp_manager/assets/download.png                                     |  Bin [31m377[m -> [32m0[m bytes
+ Source/sftp_manager/assets/file_small.png                                   |  Bin [31m650[m -> [32m0[m bytes
+ Source/sftp_manager/assets/folder.png                                       |  Bin [31m309[m -> [32m0[m bytes
+ Source/sftp_manager/assets/folder_open.png                                  |  Bin [31m604[m -> [32m0[m bytes
+ Source/sftp_manager/assets/globe.gif                                        |  Bin [31m25180[m -> [32m0[m bytes
+ Source/sftp_manager/assets/large_icons.png                                  |  Bin [31m226[m -> [32m0[m bytes
+ Source/sftp_manager/assets/monitor_help.png                                 |  Bin [31m14874[m -> [32m0[m bytes
+ Source/sftp_manager/assets/network.png                                      |  Bin [31m1294[m -> [32m0[m bytes
+ Source/sftp_manager/assets/os_debian.png                                    |  Bin [31m821[m -> [32m0[m bytes
+ Source/sftp_manager/assets/os_mac.png                                       |  Bin [31m388[m -> [32m0[m bytes
+ Source/sftp_manager/assets/os_ubuntu.png                                    |  Bin [31m711[m -> [32m0[m bytes
+ Source/sftp_manager/assets/os_windows.png                                   |  Bin [31m278[m -> [32m0[m bytes
+ Source/sftp_manager/assets/permissions.png                                  |  Bin [31m561[m -> [32m0[m bytes
+ Source/sftp_manager/assets/scan_complete.png                                |  Bin [31m2521[m -> [32m0[m bytes
+ Source/sftp_manager/assets/scan_progress.png                                |  Bin [31m3043[m -> [32m0[m bytes
+ Source/sftp_manager/assets/search.png                                       |  Bin [31m430[m -> [32m0[m bytes
+ Source/sftp_manager/assets/server.png                                       |  Bin [31m598[m -> [32m0[m bytes
+ Source/sftp_manager/assets/settings.png                                     |  Bin [31m510[m -> [32m0[m bytes
+ Source/sftp_manager/assets/sftp_dark_preview.png                            |  Bin [31m94932[m -> [32m0[m bytes
+ Source/sftp_manager/assets/sftp_light_preview.png                           |  Bin [31m90612[m -> [32m0[m bytes
+ Source/sftp_manager/assets/small_icons.png                                  |  Bin [31m237[m -> [32m0[m bytes
+ Source/sftp_manager/assets/ssh_help.png                                     |  Bin [31m40976[m -> [32m0[m bytes
+ Source/sftp_manager/assets/tool.png                                         |  Bin [31m615[m -> [32m0[m bytes
+ Source/sftp_manager/assets/upload.png                                       |  Bin [31m371[m -> [32m0[m bytes
+ Source/sftp_manager/assets/users.png                                        |  Bin [31m519[m -> [32m0[m bytes
+ Source/sftp_manager/context_help.py                                         |   12 [31m-[m
+ Source/sftp_manager/data.py                                                 |   14 [31m-[m
+ Source/sftp_manager/diagnostics.py                                          |   81 [31m-[m
+ Source/sftp_manager/dual_transfer.py                                        |   62 [31m-[m
+ Source/sftp_manager/help_center.py                                          |  133 [31m--[m
+ Source/sftp_manager/hub.py                                                  |  144 [31m--[m
+ Source/sftp_manager/media_player.py                                         |  102 [31m--[m
+ Source/sftp_manager/records.py                                              |   25 [31m-[m
+ Source/sftp_manager/terminal_view.py                                        |  164 [31m--[m
+ Source/sftp_manager/windows.py                                              |   13 [31m-[m
+ V0.9.9.5_TESTING.md                                                         |    9 [31m-[m
+ V0.9.9.6_TESTING.md                                                         |    2 [31m-[m
+ V0.9.9.7_TESTING.md                                                         |    7 [31m-[m
+ {SFTP_Manager => app_source/sftp_manager}/__init__.py                       |    0
+ {SFTP_Manager => app_source/sftp_manager}/administration.py                 |    0
+ {Source => app_source}/sftp_manager/app.py                                  |    6 [32m+[m[31m-[m
+ {SFTP_Manager/_internal => app_source}/sftp_manager/assets/activity.png     |  Bin
+ {SFTP_Manager/_internal => app_source}/sftp_manager/assets/app.ico          |  Bin
+ {Source => app_source}/sftp_manager/assets/backup.png                       |  Bin
+ {SFTP_Manager/_internal => app_source}/sftp_manager/assets/computer.png     |  Bin
+ {SFTP_Manager/_internal => app_source}/sftp_manager/assets/connect.png      |  Bin
+ {SFTP_Manager => app_source/sftp_manager}/assets/connect_dark.png           |  Bin
+ {SFTP_Manager => app_source/sftp_manager}/assets/connect_light.png          |  Bin
+ {SFTP_Manager => app_source/sftp_manager}/assets/console_clock.png          |  Bin
+ {SFTP_Manager => app_source/sftp_manager}/assets/console_help.png           |  Bin
+ {SFTP_Manager => app_source/sftp_manager}/assets/console_prompt.png         |  Bin
+ {SFTP_Manager/_internal => app_source}/sftp_manager/assets/disconnect.png   |  Bin
+ {SFTP_Manager/_internal => app_source}/sftp_manager/assets/docker.png       |  Bin
+ {SFTP_Manager => app_source/sftp_manager}/assets/docker_hub.png             |  Bin
+ {SFTP_Manager/_internal => app_source}/sftp_manager/assets/download.png     |  Bin
+ {SFTP_Manager/_internal => app_source}/sftp_manager/assets/file_small.png   |  Bin
+ {SFTP_Manager/_internal => app_source}/sftp_manager/assets/folder.png       |  Bin
+ {SFTP_Manager/_internal => app_source}/sftp_manager/assets/folder_open.png  |  Bin
+ {SFTP_Manager/_internal => app_source}/sftp_manager/assets/globe.gif        |  Bin
+ {Source => app_source}/sftp_manager/assets/help_deploy_new_server.png       |  Bin
+ {Source => app_source}/sftp_manager/assets/help_docker_hub.png              |  Bin
+ {Source => app_source}/sftp_manager/assets/help_network_scanner.png         |  Bin
+ {Source => app_source}/sftp_manager/assets/help_server_manager.png          |  Bin
+ {Source => app_source}/sftp_manager/assets/help_settings.png                |  Bin
+ {SFTP_Manager/_internal => app_source}/sftp_manager/assets/large_icons.png  |  Bin
+ {SFTP_Manager => app_source/sftp_manager}/assets/monitor_help.png           |  Bin
+ {Source => app_source}/sftp_manager/assets/mp3.png                          |  Bin
+ {SFTP_Manager/_internal => app_source}/sftp_manager/assets/network.png      |  Bin
+ {SFTP_Manager => app_source/sftp_manager}/assets/os_debian.png              |  Bin
+ {SFTP_Manager => app_source/sftp_manager}/assets/os_mac.png                 |  Bin
+ {SFTP_Manager => app_source/sftp_manager}/assets/os_ubuntu.png              |  Bin
+ {SFTP_Manager => app_source/sftp_manager}/assets/os_windows.png             |  Bin
+ {SFTP_Manager/_internal => app_source}/sftp_manager/assets/permissions.png  |  Bin
+ {SFTP_Manager => app_source/sftp_manager}/assets/scan_complete.png          |  Bin
+ {SFTP_Manager => app_source/sftp_manager}/assets/scan_progress.png          |  Bin
+ {SFTP_Manager/_internal => app_source}/sftp_manager/assets/search.png       |  Bin
+ {SFTP_Manager/_internal => app_source}/sftp_manager/assets/server.png       |  Bin
+ {SFTP_Manager/_internal => app_source}/sftp_manager/assets/settings.png     |  Bin
+ {SFTP_Manager => app_source/sftp_manager}/assets/sftp_dark_preview.png      |  Bin
+ {SFTP_Manager => app_source/sftp_manager}/assets/sftp_light_preview.png     |  Bin
+ {SFTP_Manager/_internal => app_source}/sftp_manager/assets/small_icons.png  |  Bin
+ {SFTP_Manager => app_source/sftp_manager}/assets/ssh_help.png               |  Bin
+ {SFTP_Manager/_internal => app_source}/sftp_manager/assets/tool.png         |  Bin
+ {SFTP_Manager/_internal => app_source}/sftp_manager/assets/upload.png       |  Bin
+ {SFTP_Manager/_internal => app_source}/sftp_manager/assets/users.png        |  Bin
+ {Source => app_source}/sftp_manager/assets/video.png                        |  Bin
+ {Source => app_source}/sftp_manager/audio_player.py                         |    0
+ {Source => app_source}/sftp_manager/backup_manager.py                       |    0
+ {SFTP_Manager => app_source/sftp_manager}/context_help.py                   |    0
+ {SFTP_Manager => app_source/sftp_manager}/data.py                           |    0
+ {Source => app_source}/sftp_manager/deploy.py                               |    6 [32m+[m[31m-[m
+ {sftp_manager => app_source/sftp_manager}/diagnostics.py                    |    2 [32m+[m[31m-[m
+ {Source => app_source}/sftp_manager/dual.py                                 |    0
+ {SFTP_Manager => app_source/sftp_manager}/dual_transfer.py                  |    0
+ {Source => app_source}/sftp_manager/file_sizes.py                           |    0
+ {sftp_manager => app_source/sftp_manager}/help_center.py                    |    4 [32m+[m[31m-[m
+ {Source => app_source}/sftp_manager/host_monitor.py                         |    0
+ {SFTP_Manager => app_source/sftp_manager}/hub.py                            |    0
+ {Source => app_source}/sftp_manager/media_bridge.py                         |    0
+ {SFTP_Manager => app_source/sftp_manager}/media_player.py                   |    0
+ {Source => app_source}/sftp_manager/preferences_ui.py                       |    0
+ {SFTP_Manager => app_source/sftp_manager}/records.py                        |    0
+ app_source/sftp_manager/remote_desktop.py                                   |   39 [32m+[m
+ {Source => app_source}/sftp_manager/server_manager.py                       |    0
+ {SFTP_Manager => app_source/sftp_manager}/terminal_view.py                  |    0
+ {Source => app_source}/sftp_manager/transfer_manager.py                     |    0
+ {Source => app_source}/sftp_manager/trusted_hosts.py                        |    0
+ {Source => app_source}/sftp_manager/user_manager.py                         |    0
+ {SFTP_Manager => app_source/sftp_manager}/windows.py                        |    0
+ build_windows.bat                                                           |    4 [32m+[m[31m-[m
+ docs/BUILD_GUIDE.md                                                         |    5 [32m+[m
+ DEMO.md => docs/DEMO_GUIDE.md                                               |    0
+ docs/HOTFIX_TESTING.md                                                      |   73 [32m+[m
+ INSTALLER_TEST.md => docs/INSTALLER_TESTING.md                              |    0
+ docs/PROJECT_GUIDE.md                                                       |   74 [32m+[m
+ FINAL_TESTING.md => docs/RELEASE_READINESS.md                               |   12 [32m+[m
+ docs/REMOTE_DESKTOP.md                                                      |    5 [32m+[m
+ docs/release_history/v0.9.9.8.md                                            |    3 [32m+[m
+ installer/setup.iss                                                         |    8 [32m+[m[31m-[m
+ main.py                                                                     |    3 [32m+[m
+ packaging/build.py                                                          |    6 [32m+[m[31m-[m
+ packaging/linux.sh                                                          |    2 [32m+[m[31m-[m
+ packaging/macos.sh                                                          |    2 [32m+[m[31m-[m
+ run_windows.bat                                                             |    2 [32m+[m[31m-[m
+ sftp_manager/__init__.py                                                    |    0
+ sftp_manager/administration.py                                              |   51 [31m-[m
+ sftp_manager/app.py                                                         | 2993 [31m------------------------------[m
+ sftp_manager/assets/activity.png                                            |  Bin [31m650[m -> [32m0[m bytes
+ sftp_manager/assets/app.ico                                                 |  Bin [31m4656[m -> [32m0[m bytes
+ sftp_manager/assets/backup.png                                              |  Bin [31m12877[m -> [32m0[m bytes
+ sftp_manager/assets/computer.png                                            |  Bin [31m525[m -> [32m0[m bytes
+ sftp_manager/assets/connect.png                                             |  Bin [31m629[m -> [32m0[m bytes
+ sftp_manager/assets/connect_dark.png                                        |  Bin [31m52684[m -> [32m0[m bytes
+ sftp_manager/assets/connect_light.png                                       |  Bin [31m60555[m -> [32m0[m bytes
+ sftp_manager/assets/console_clock.png                                       |  Bin [31m386[m -> [32m0[m bytes
+ sftp_manager/assets/console_help.png                                        |  Bin [31m364[m -> [32m0[m bytes
+ sftp_manager/assets/console_prompt.png                                      |  Bin [31m382[m -> [32m0[m bytes
+ sftp_manager/assets/disconnect.png                                          |  Bin [31m406[m -> [32m0[m bytes
+ sftp_manager/assets/docker.png                                              |  Bin [31m291[m -> [32m0[m bytes
+ sftp_manager/assets/docker_hub.png                                          |  Bin [31m378[m -> [32m0[m bytes
+ sftp_manager/assets/download.png                                            |  Bin [31m377[m -> [32m0[m bytes
+ sftp_manager/assets/file_small.png                                          |  Bin [31m650[m -> [32m0[m bytes
+ sftp_manager/assets/folder.png                                              |  Bin [31m309[m -> [32m0[m bytes
+ sftp_manager/assets/folder_open.png                                         |  Bin [31m604[m -> [32m0[m bytes
+ sftp_manager/assets/globe.gif                                               |  Bin [31m25180[m -> [32m0[m bytes
+ sftp_manager/assets/help_deploy_new_server.png                              |  Bin [31m41091[m -> [32m0[m bytes
+ sftp_manager/assets/help_docker_hub.png                                     |  Bin [31m53172[m -> [32m0[m bytes
+ sftp_manager/assets/help_network_scanner.png                                |  Bin [31m39541[m -> [32m0[m bytes
+ sftp_manager/assets/help_server_manager.png                                 |  Bin [31m37502[m -> [32m0[m bytes
+ sftp_manager/assets/help_settings.png                                       |  Bin [31m27459[m -> [32m0[m bytes
+ sftp_manager/assets/large_icons.png                                         |  Bin [31m226[m -> [32m0[m bytes
+ sftp_manager/assets/monitor_help.png                                        |  Bin [31m14874[m -> [32m0[m bytes
+ sftp_manager/assets/mp3.png                                                 |  Bin [31m15849[m -> [32m0[m bytes
+ sftp_manager/assets/network.png                                             |  Bin [31m1294[m -> [32m0[m bytes
+ sftp_manager/assets/os_debian.png                                           |  Bin [31m821[m -> [32m0[m bytes
+ sftp_manager/assets/os_mac.png                                              |  Bin [31m388[m -> [32m0[m bytes
+ sftp_manager/assets/os_ubuntu.png                                           |  Bin [31m711[m -> [32m0[m bytes
+ sftp_manager/assets/os_windows.png                                          |  Bin [31m278[m -> [32m0[m bytes
+ sftp_manager/assets/permissions.png                                         |  Bin [31m561[m -> [32m0[m bytes
+ sftp_manager/assets/scan_complete.png                                       |  Bin [31m2521[m -> [32m0[m bytes
+ sftp_manager/assets/scan_progress.png                                       |  Bin [31m3043[m -> [32m0[m bytes
+ sftp_manager/assets/search.png                                              |  Bin [31m430[m -> [32m0[m bytes
+ sftp_manager/assets/server.png                                              |  Bin [31m598[m -> [32m0[m bytes
+ sftp_manager/assets/settings.png                                            |  Bin [31m510[m -> [32m0[m bytes
+ sftp_manager/assets/sftp_dark_preview.png                                   |  Bin [31m94932[m -> [32m0[m bytes
+ sftp_manager/assets/sftp_light_preview.png                                  |  Bin [31m90612[m -> [32m0[m bytes
+ sftp_manager/assets/small_icons.png                                         |  Bin [31m237[m -> [32m0[m bytes
+ sftp_manager/assets/ssh_help.png                                            |  Bin [31m40976[m -> [32m0[m bytes
+ sftp_manager/assets/tool.png                                                |  Bin [31m615[m -> [32m0[m bytes
+ sftp_manager/assets/upload.png                                              |  Bin [31m371[m -> [32m0[m bytes
+ sftp_manager/assets/users.png                                               |  Bin [31m519[m -> [32m0[m bytes
+ sftp_manager/assets/video.png                                               |  Bin [31m59725[m -> [32m0[m bytes
+ sftp_manager/audio_player.py                                                |   71 [31m-[m
+ sftp_manager/backup_manager.py                                              |  121 [31m--[m
+ sftp_manager/context_help.py                                                |   12 [31m-[m
+ sftp_manager/data.py                                                        |   14 [31m-[m
+ sftp_manager/deploy.py                                                      |  262 [31m---[m
+ sftp_manager/dual.py                                                        |  199 [31m--[m
+ sftp_manager/dual_transfer.py                                               |   62 [31m-[m
+ sftp_manager/file_sizes.py                                                  |   13 [31m-[m
+ sftp_manager/host_monitor.py                                                |   69 [31m-[m
+ sftp_manager/hub.py                                                         |  144 [31m--[m
+ sftp_manager/media_bridge.py                                                |   58 [31m-[m
+ sftp_manager/media_player.py                                                |  102 [31m--[m
+ sftp_manager/preferences_ui.py                                              |   84 [31m-[m
+ sftp_manager/records.py                                                     |   25 [31m-[m
+ sftp_manager/server_manager.py                                              |  312 [31m----[m
+ sftp_manager/terminal_view.py                                               |  164 [31m--[m
+ sftp_manager/transfer_manager.py                                            |   50 [31m-[m
+ sftp_manager/trusted_hosts.py                                               |  128 [31m--[m
+ sftp_manager/user_manager.py                                                |   72 [31m-[m
+ sftp_manager/windows.py                                                     |   13 [31m-[m
+ tests/test_remote_desktop.py                                                |   18 [32m+[m
+ 633 files changed, 271 insertions(+), 58875 deletions(-)

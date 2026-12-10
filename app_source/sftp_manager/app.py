@@ -408,7 +408,7 @@ class Manager(QMainWindow):
         self.remote_entries = []
         self.transfer_history = []
         self.connect_worker = None
-        self.setWindowTitle('SFTP Manager v0.9.9.8')
+        self.setWindowTitle('SFTP Manager v0.9.9.9')
         self.setWindowIcon(QIcon(str(ASSETS / 'app.ico')))
         self.resize(1440, 900)
         self.setMinimumSize(1100, 740)
@@ -424,7 +424,7 @@ class Manager(QMainWindow):
         outer = QVBoxLayout(center)
         outer.setContentsMargins(5, 5, 5, 5)
         outer.setSpacing(5)
-        self.banner = QLabel('  SFTP MANAGER v0.9.9.8')
+        self.banner = QLabel('  SFTP MANAGER v0.9.9.9')
         self.banner.setObjectName('banner')
         self.banner.setMinimumHeight(36)
         outer.addWidget(self.banner)
@@ -436,7 +436,7 @@ class Manager(QMainWindow):
         self.top_tools = []
         for title, ico in [('Upload','upload'), ('Download','download'),
                            ('New Folder','folder'), ('Permissions','permissions'),
-                           ('Search','search'), ('Users','users'), ('Console','console_prompt'), ('Settings','settings')]:
+                           ('Search','search'), ('Users','users'), ('Console','console_prompt'), ('Settings','settings'), ('Remote Desktop','computer')]:
             self.top_tools.append(self.tool_button(tools, title, ico))
         tools.addStretch(1)
         self.console2_button=QToolButton(); self.console2_button.setText('Console 2'); self.console2_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon); self.console2_button.setObjectName('toolButton'); self.console2_button.setIcon(icon('console_prompt')); self.console2_button.setIconSize(QSize(38,38)); self.console2_button.setMinimumWidth(52); self.console2_button.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Preferred); self.console2_button.clicked.connect(lambda: self.secondary.open_console() if self.secondary and self.secondary.ssh else None); tools.insertWidget(7,self.console2_button); self.console2_button.hide()
@@ -615,6 +615,9 @@ class Manager(QMainWindow):
         elif name=='Settings':self.change_page(8)
         elif name=='Users':self.change_page(4)
         elif name=='Console':self.open_console()
+        elif name=='Remote Desktop':
+            from .remote_desktop_ui import show_remote_desktop
+            show_remote_desktop(self)
         elif name=='Search':
             self.change_page(2)
             self.search.setFocus()
@@ -2338,7 +2341,7 @@ class Manager(QMainWindow):
          'File':['Connect to Server…','Disconnect','-', 'Upload Files…','Download Files…','New Folder','-','Exit'],
          'Edit':['Cut','Copy','Paste','Rename','Delete','-','Select All','File Properties'],
          'View':['Refresh','-','Large Icons','Small Icons','List View','Details View','-','Toggle Dark / Light Mode','Fullscreen'],
-         'Server':['Deploy New Server…','-','Server Status','Connection Settings','-','User Management','File Permissions','Transfer Activity','-','Backup Manager','Server Logs','Administration Settings'],
+         'Server':['Deploy New Server…','Remote Desktop','-','Server Status','Connection Settings','-','User Management','File Permissions','Transfer Activity','-','Backup Manager','Server Logs','Administration Settings'],
          'Help':['Getting Started','User Guide','Keyboard Shortcuts','Generate Diagnostic Report','-','About SFTP Manager']}
         for name,entries in specs.items():
             menu=self.menuBar().addMenu(name)
@@ -2373,6 +2376,7 @@ class Manager(QMainWindow):
         elif name in ('List View','Details View'):self.set_file_icon_size(False)
 
         elif name=='Deploy New Server…':self.open_deploy()
+        elif name=='Remote Desktop':self.toolbar_action(name)
         elif name=='Connection Settings':self.begin_connection_attempt()
         elif name=='Getting Started':show_help(self,'Getting Started')
         elif name=='User Guide':show_help(self,'Getting Started')
@@ -2391,7 +2395,7 @@ class Manager(QMainWindow):
         elif name=='Generate Diagnostic Report':
             from .diagnostics import show_diagnostics
             show_diagnostics(self)
-        elif name=='About SFTP Manager':QMessageBox.about(self,'About SFTP Manager','Secure File Transfer Protocol (SFTP) Manager\nSFTP Manager v0.9.9.8\nIT610 Project - Jonathan Lachman - 2026.')
+        elif name=='About SFTP Manager':QMessageBox.about(self,'About SFTP Manager','Secure File Transfer Protocol (SFTP) Manager\nSFTP Manager v0.9.9.9\nIT610 Project - Jonathan Lachman - 2026.')
         else:self.demo_action(name)
 
     def open_deploy(self):

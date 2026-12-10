@@ -71,3 +71,6 @@ Installer packaging preview. Use the lowercase `sftp_manager` source as the auth
 The new workflow builds Windows setup and portable ZIP, Intel and Apple Silicon macOS PKG, and Linux amd64 DEB. It tests startup before and after installation and writes SHA256SUMS. macOS packages are unsigned/not notarized. Minimum OS compatibility is not certified; test on target systems, especially Monterey and older Debian/Ubuntu. Linux uses Ubuntu 22.04 build runner and current dependencies; older OS compatibility may require dependency pins. No native installer has been executed in the source preparation environment.
 
 Linux install: `sudo apt install ./SFTP_Manager_v0.9.9.7_Linux_amd64.deb`.
+
+## v0.9.9.9 — Hotfix #9
+macOS binary-only cryptography 46.0.3 mitigation; verify both architectures, inspect otool output, run packaged and installed smoke tests. Test external RDP/VNC launcher, invalid host, missing client, and offline use. Native CI and actual remote sessions pending.
