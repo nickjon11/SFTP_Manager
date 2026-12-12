@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-version=1.0.0
+version=1.0.1
 arch=$(uname -m)
 
 mkdir -p release
@@ -27,7 +27,7 @@ pkgbuild \
     --component-plist "$stage/components.plist" \
     --install-location /Applications \
     --identifier com.jonathanlachman.sftpmanager \
-    --version "1.0.0.2" \
+    --version "1.0.1.1" \
     "release/SFTP_Manager_v${version}_macOS_${arch}.pkg"
 
 echo "macOS package successfully generated."

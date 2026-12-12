@@ -58,6 +58,7 @@ def show_remote_desktop(parent):
     existing = getattr(parent, '_remote_desktop_preview', None)
     if existing is not None:
         existing.refresh_devices(); existing.show(); existing.raise_(); existing.activateWindow(); return
+    if QMessageBox.warning(parent,'Remote Desktop — Work in Progress','Remote Desktop is experimental and still under development. Some functionality may be incomplete or unstable. Continue?',QMessageBox.StandardButton.Ok|QMessageBox.StandardButton.Cancel,QMessageBox.StandardButton.Cancel)!=QMessageBox.StandardButton.Ok: return
     dialog = QDialog(parent)
     parent._remote_desktop_preview = dialog
     dialog.setWindowTitle('SFTP Manager — Remote Desktop Connection')
@@ -67,7 +68,7 @@ def show_remote_desktop(parent):
     from .app import icon
     dialog.setWindowIcon(icon('remote_desktop'))
     banner = QFrame(); banner.setStyleSheet('QFrame#remoteBanner {background:#390080;border:2px outset #a78be0;} QLabel {color:white;background:transparent;border:none;}'); banner.setObjectName('remoteBanner')
-    row = QHBoxLayout(banner); image = QLabel(); image.setPixmap(icon('remote_desktop').pixmap(36,36)); row.addWidget(image); labels = QVBoxLayout(); labels.addWidget(QLabel('REMOTE DESKTOP CONNECTION')); labels.addWidget(QLabel('Connect to remote graphical desktops')); row.addLayout(labels,1); layout.addWidget(banner)
+    row = QHBoxLayout(banner); image = QLabel(); image.setPixmap(icon('remote_desktop').pixmap(36,36)); row.addWidget(image); labels = QVBoxLayout(); labels.addWidget(QLabel('<b>REMOTE DESKTOP CONNECTION</b>')); labels.addWidget(QLabel('Connect to remote graphical desktops')); row.addLayout(labels,1); layout.addWidget(banner)
     notice = QLabel('Experimental integrated VNC or external RDP/VNC. Integrated VNC supports verified SSH tunneling. External clients manage their own security.')
     notice.setWordWrap(True); layout.addWidget(notice)
     columns = QHBoxLayout(); layout.addLayout(columns, 1)

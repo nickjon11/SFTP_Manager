@@ -1,4 +1,5 @@
 """Private loopback byte-range bridge; each request owns its SFTP channel."""
+from .media_types import extension, MIME
 import re
 import secrets
 import threading
@@ -7,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 class MediaBridge:
     def __init__(self, ssh, path, size):
         self.stop_event = threading.Event()
-        self.token = '/' + secrets.token_urlsafe(32) + ('/audio.mp3' if path.lower().endswith('.mp3') else '/video.mkv' if path.lower().endswith('.mkv') else '/video.mp4')
+        self.token = '/' + secrets.token_urlsafe(32) + ('/media' + extension(path))
         bridge = self
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args): pass
@@ -33,7 +34,7 @@ class MediaBridge:
                         channel = ssh.open_sftp(); channel.get_channel().settimeout(10)
                         remote = channel.open(path, 'rb'); remote.seek(start)
                     self.send_response(206 if range_header else 200)
-                    self.send_header('Content-Type','audio/mpeg' if path.lower().endswith('.mp3') else 'video/x-matroska' if path.lower().endswith('.mkv') else 'video/mp4'); self.send_header('Accept-Ranges','bytes')
+                    self.send_header('Content-Type',MIME.get(extension(path),'application/octet-stream')); self.send_header('Accept-Ranges','bytes')
                     self.send_header('Cache-Control','no-store'); self.send_header('Content-Length',str(end-start+1))
                     if range_header: self.send_header('Content-Range',f'bytes {start}-{end}/{size}')
                     self.end_headers()

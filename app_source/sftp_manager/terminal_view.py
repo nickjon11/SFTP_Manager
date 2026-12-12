@@ -2,7 +2,7 @@
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QMovie, QPixmap, QPainter, QFont, QFontDatabase, QKeyEvent, QTextCursor, QColor
-from PySide6.QtWidgets import QPlainTextEdit, QTextEdit
+from PySide6.QtWidgets import QPlainTextEdit, QTextEdit, QApplication, QMessageBox
 import pyte
 
 
@@ -121,6 +121,18 @@ class TerminalView(QPlainTextEdit):
             self.input_requested.emit("\t" if next else "\x1b[Z"); return True
         return super().focusNextPrevChild(next)
 
+    def paste_remote(self):
+        if not self.interactive: return
+        value=QApplication.clipboard().text().replace('\r\n','\n').replace('\r','\n')
+        if not value: return
+        if '\n' in value and QMessageBox.question(self,'Paste commands?','Pasted line breaks may execute commands. Continue?', QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes: return
+        self.input_requested.emit(value.replace('\n','\r'))
+
+    def contextMenuEvent(self,event):
+        menu=self.createStandardContextMenu()
+        if self.interactive: menu.addAction('Paste (Ctrl+Shift+V)',self.paste_remote)
+        menu.exec(event.globalPos())
+
     def keyPressEvent(self, event: QKeyEvent):
         if not self.interactive:
             super().keyPressEvent(event)
@@ -129,6 +141,8 @@ class TerminalView(QPlainTextEdit):
         modifiers = event.modifiers()
         ctrl = bool(modifiers & Qt.KeyboardModifier.ControlModifier)
         shift = bool(modifiers & Qt.KeyboardModifier.ShiftModifier)
+        if key == Qt.Key.Key_V and ((ctrl and shift) or (ctrl and __import__('sys').platform=='darwin')):
+            self.paste_remote(); return
         if ctrl and shift and key == Qt.Key.Key_C:
             self.copy()
             return

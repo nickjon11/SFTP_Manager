@@ -1,4 +1,5 @@
 """Retro SFTP Manager: secure SFTP file browsing and transfers."""
+from .media_types import AUDIO, VIDEO
 import sys
 import os
 import stat
@@ -408,7 +409,7 @@ class Manager(QMainWindow):
         self.remote_entries = []
         self.transfer_history = []
         self.connect_worker = None
-        self.setWindowTitle('SFTP Manager v1.0.0')
+        self.setWindowTitle('SFTP Manager v1.0.1')
         self.setWindowIcon(QIcon(str(ASSETS / 'app.ico')))
         self.resize(1440, 900)
         self.setMinimumSize(min(1280,self.screen().availableGeometry().width()), min(925,self.screen().availableGeometry().height()))
@@ -424,7 +425,7 @@ class Manager(QMainWindow):
         outer = QVBoxLayout(center)
         outer.setContentsMargins(5, 5, 5, 5)
         outer.setSpacing(5)
-        self.banner = QLabel('  SFTP MANAGER v1.0.0')
+        self.banner = QLabel('  SFTP MANAGER v1.0.1')
         self.banner.setObjectName('banner')
         self.banner.setMinimumHeight(36)
         outer.addWidget(self.banner)
@@ -1604,7 +1605,7 @@ class Manager(QMainWindow):
             menu.addAction("Delete",self.delete_remote)
             menu.exec(self.file_table.viewport().mapToGlobal(pos)); return
         if name.lower().endswith((".mp4", ".mkv")):menu.addAction(icon("video"),"Stream Media Content",self.stream_selected)
-        if name.lower().endswith(".mp3"):
+        if name.lower().endswith(AUDIO):
             from .audio_player import open_audio
             menu.addAction(icon("mp3"),"Stream Media Content",lambda:open_audio(self,True))
             menu.addAction("Add to Audio Playlist",lambda:open_audio(self,False))
@@ -1732,6 +1733,9 @@ class Manager(QMainWindow):
 
     def cancel_transfer(self):
         row=self.queue.currentRow()
+        optical=getattr(self,'optical_dialog',None)
+        if optical and optical.worker and optical.worker.isRunning() and optical.row is not None and row==optical.row:
+            optical.cancel_job(); return
         if row<0:
             QMessageBox.information(self,'Cancel','Select a transfer in the queue first.')
             return
@@ -1968,6 +1972,7 @@ class Manager(QMainWindow):
             if sym=='◀':self.remote_back_button=b
             elif sym=='▶':self.remote_forward_button=b
         self.update_remote_navigation_buttons()
+        drives=QPushButton(); drives.setFixedWidth(35); drives.setIcon(icon('drive')); drives.setIconSize(QSize(16,16)); drives.setToolTip('Drives'); drives.clicked.connect(lambda: __import__(__package__+'.drive_browser',fromlist=['show_drives']).show_drives(self,drives)); path.addWidget(drives)
         location=QLineEdit('');location.setPlaceholderText('Connect to a server to browse directories');location.setReadOnly(True)
         self.location=location
         path.addWidget(location,1)
@@ -2395,7 +2400,7 @@ class Manager(QMainWindow):
         elif name=='Generate Diagnostic Report':
             from .diagnostics import show_diagnostics
             show_diagnostics(self)
-        elif name=='About SFTP Manager':QMessageBox.about(self,'About SFTP Manager','Secure File Transfer Protocol (SFTP) Manager\nSFTP Manager v1.0.0\nIT610 Project - Jonathan Lachman - 2026.')
+        elif name=='About SFTP Manager':QMessageBox.about(self,'About SFTP Manager','Secure File Transfer Protocol (SFTP) Manager\nSFTP Manager v1.0.1\nBuild 1.0.1.1\nIT610 Project - Jonathan Lachman - 2026.')
         else:self.demo_action(name)
 
     def open_deploy(self):
@@ -2872,7 +2877,7 @@ class Manager(QMainWindow):
                 from .file_sizes import SizeItem
                 cell=SizeItem(value) if col==1 else QTableWidgetItem(str(value))
                 if col==0:
-                    cell.setIcon(icon('folder' if values[2]=='Folder' else 'mp3' if values[0].lower().endswith('.mp3') else 'video' if values[0].lower().endswith(('.mp4','.mkv')) else 'file_small'))
+                    cell.setIcon(icon('folder' if values[2]=='Folder' else 'mp3' if values[0].lower().endswith(AUDIO) else 'video' if values[0].lower().endswith(VIDEO) else 'file_small'))
                     cell.setData(Qt.ItemDataRole.UserRole,values[0])
                 self.file_table.setItem(row,col,cell)
         self.file_table.setSortingEnabled(True)
@@ -2948,6 +2953,8 @@ class Manager(QMainWindow):
             """)
 
     def closeEvent(self,event):
+        if any(m and getattr(m,'optical_dialog',None) and m.optical_dialog.worker and m.optical_dialog.worker.isRunning() for m in (self,self.secondary)):
+            QMessageBox.warning(self,'Optical import active','Cancel or finish the optical media operation before closing.'); event.ignore(); return
         if hasattr(self,'backup_manager') and self.backup_manager.job and self.backup_manager.job.isRunning():
             QMessageBox.warning(self,'Backup active','Wait for the backup or restore to finish.'); event.ignore(); return
         if getattr(self,'detached_device',None):self.detached_device.close()
