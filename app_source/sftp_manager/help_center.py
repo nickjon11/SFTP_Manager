@@ -1,6 +1,7 @@
 from PySide6.QtWidgets import QDialog,QVBoxLayout,QHBoxLayout,QLabel,QLineEdit,QListWidget,QTextBrowser,QPushButton,QTabWidget,QTreeWidget,QTreeWidgetItem
 from PySide6.QtCore import QSettings, QUrl, Qt
 from pathlib import Path
+from .version import APP_VERSION
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import QStyle
 
@@ -54,6 +55,12 @@ Verify the server host key independently, then enter IP, port and username in Co
     import re
     pages['What’s New']='# v1.0.0 RC1 — Release Candidate 1\nExperimental remote desktop warning and connection recovery.\n\n### v0.9.13 — Connected Device Remote Desktop Preview\nReuse authenticated SSH sessions for integrated VNC, automatic device selection and improved error reporting.\n\n### v0.9.12 — Secure Remote Desktop Preview\nExperimental SSH-encrypted VNC, retro icon, viewer banner and input improvements. RDP remains external.\n\n### v0.9.11 — Integrated VNC Preview\nExperimental raw VNC viewer, fixed connection window and updated icon. RDP remains external.\n\n### v0.9.10 — Remote Desktop Preview II\nRedesigned connection window, bounded network discovery and corrected SSH endpoint prefilling.\n\n### v0.9.9.9 — Hotfix #9 / Remote Desktop Preview\nExternal RDP and VNC client launcher; macOS binary cryptography build mitigation.\n\n### v0.9.9.8 — Hotfix #8\nIsolated source layout, consolidated documentation and remote desktop groundwork.\n\n### v0.9.9.7 — Hotfix #7\nImproved installer packaging for Windows, macOS and Linux.\n\n### v0.9.9.6 — Hotfix #6\nStandardized the diagnostics banner and release history formatting.\n\n'+re.sub(r'(?m)^#+ ', '### ', pages['What’s New'])
     pages['What’s New']='# v1.0.1 — First Bug Fix Update\nAudio playlist reset on disconnect, expanded audio formats and media icons, drive browsing, terminal paste, experimental desktop warning, and Linux remote audio CD extraction with progress and cached playback.\n\n### v1.0.0 — Official Release\nCross-platform installer distribution; experimental VNC with SSH encryption and connection recovery. RDP uses an external client.\n\n### v0.9.9 — Final Testing Phase\nMedia, backups, diagnostics and installer previews.\n\n### v0.9.8 — Dual Device Management\nIndependent sessions and server-to-server transfers.\n\n### v0.9.7 — Media and Console Improvements\nMedia preview and administration improvements.\n\n### v0.9.6 — Docker Hub Improvements\nImage browsing and console fixes.\n\n### v0.9.5 — Window Management\nHelp and Docker Hub improvements.\n\n### v0.9.4 — Documentation Update\nExpanded contextual help.\n\n### v0.9.3 — Help and Deployment Records\nScanner and documentation improvements.\n\n### v0.9.2 — Deployment UX\nDeployment progress and host verification.\n\n### v0.9.1 — Automated Deployment\nAutomated SFTP server setup.'
+    pages['Optical Media Manager'] = '# Optical Media Manager\nOn a Linux SSH host, select an optical drive using the drive menu. Refresh Disc lists audio tracks when cdparanoia is available. Select tracks to import or play. Playback may use temporary cached audio; imported files remain at the selected destination.'
+    pages['Remote Desktop'] = '# Remote Desktop (Experimental)\nIntegrated VNC supports verified SSH tunneling. RDP uses an external client. A remote desktop service must already be running on the selected host.'
+    pages['Docker Management'] += '\n\nSelect a running container to switch its host sidebar to container statistics. Terminal opens a shell inside the selected remote container using verified SSH and docker exec. Refresh Logs retrieves recent logs; local container terminal is not supported in this preview.'
+    pages['What’s New'] = '# v'+APP_VERSION+' — Enhanced Docker Update (Preview)\nDocker layout, container selection and remote container shell; dynamic Help version.\n\n'+pages['What’s New']
+    pages['Docker Container Terminal']='# Docker Container Terminal\nOpen Terminal on a running remote container. This uses the verified host SSH connection to run docker exec inside the selected container. Container permissions may differ from host permissions. Closing the terminal does not stop the container.'
+    pages['Docker Hub'] += '\n\nSearch results use sortable repository rows. Select a row to load its details and tags. Pull Image downloads to the selected engine.'
     pages['What’s New']=pages.pop('What’s New')
     dlg=QDialog(owner); dlg.setWindowModality(Qt.WindowModality.NonModal); dlg.setModal(False); dlg.setWindowFlag(Qt.WindowType.Window, True); dlg.setWindowTitle('SFTP Manager — Help and Documentation'); dlg.setMinimumSize(810,625); dlg.resize(810,625)
     layout=QVBoxLayout(dlg); toolbar=QHBoxLayout(); layout.addLayout(toolbar)
@@ -119,7 +126,7 @@ Verify the server host key independently, then enter IP, port and username in Co
     hide=QPushButton('Hide / Show'); hide.clicked.connect(lambda:tabs.setVisible(not tabs.isVisible())); toolbar.addWidget(hide)
     back=QPushButton('Back'); back.setIcon(dlg.style().standardIcon(QStyle.StandardPixmap.SP_ArrowBack)); back.clicked.connect(lambda:move(-1)); toolbar.addWidget(back)
     forward=QPushButton('Forward'); forward.setIcon(dlg.style().standardIcon(QStyle.StandardPixmap.SP_ArrowForward)); forward.clicked.connect(lambda:move(1)); toolbar.addWidget(forward)
-    banner=QLabel('  SFTP MANAGER v0.9.9.8'); banner.setStyleSheet('background:#380083;color:white;font-weight:bold;border:2px outset #a78be0;padding:4px;'); toolbar.addWidget(banner,1)
+    banner=QLabel(f'  SFTP MANAGER v{APP_VERSION}'); banner.setStyleSheet('background:#380083;color:white;font-weight:bold;border:2px outset #a78be0;padding:4px;'); toolbar.addWidget(banner,1)
     logo=QLabel(); logo.setPixmap(QIcon(str(Path(__file__).resolve().parent/'assets'/'app.ico')).pixmap(32,32)); toolbar.addWidget(logo)
     for k in pages:QTreeWidgetItem(contents,[k])
     contents.itemClicked.connect(lambda item,col:show(item.text(0)))

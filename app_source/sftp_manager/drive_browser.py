@@ -6,14 +6,17 @@ from PySide6.QtCore import QPoint
 def show_drives(owner,button):
     if not owner.sftp: return QMessageBox.information(owner,'Drives','Connect to a server first.')
     menu=QMenu(button)
+    seen=set()
     def add(label,path):
+        if path in seen:return
+        seen.add(path)
         menu.addAction(label,lambda checked=False,p=path:owner.change_remote_directory(p))
     try: add('Home directory',owner.sftp.normalize('.'))
     except Exception: pass
     add('Root filesystem','/')
     try:
         if owner.ssh:
-            _,out,_=owner.ssh.exec_command('lsblk -J -o NAME,TYPE,LABEL,MOUNTPOINTS',timeout=5)
+            _,out,_=owner.ssh.exec_command('lsblk -J -o NAME,TYPE,LABEL,MOUNTPOINTS' ,timeout=5)
             data=json.loads(out.read(262144).decode())
             def walk(devices):
                 for d in devices:
@@ -33,6 +36,7 @@ def show_drives(owner,button):
             try: owner.sftp.stat(path); add(letter+':',path)
             except Exception: pass
     menu.exec(button.mapToGlobal(QPoint(0,button.height())))
+    menu.deleteLater()
 
 def optical(owner,name):
     import re

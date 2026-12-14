@@ -1,11 +1,12 @@
 """Public registry browser; Docker operations execute on the selected engine."""
 import json,re,shlex,subprocess,time
+from .version import APP_VERSION
 from urllib.request import urlopen,Request
 from urllib.parse import urlencode,quote
 from PySide6.QtCore import QThread,Signal,QTimer
-from PySide6.QtWidgets import QDialog,QVBoxLayout,QHBoxLayout,QLabel,QLineEdit,QPushButton,QComboBox,QListWidget,QPlainTextEdit,QMessageBox,QWidget,QListWidgetItem,QTextBrowser,QSizePolicy
+from PySide6.QtWidgets import QDialog,QVBoxLayout,QHBoxLayout,QLabel,QLineEdit,QPushButton,QComboBox,QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,QPlainTextEdit,QMessageBox,QWidget,QTextBrowser,QSizePolicy
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QPixmap
+from PySide6.QtGui import QPixmap,QIcon
 from pathlib import Path
 from html import escape
 from .context_help import help_button,BANNER,docker_permission_text
@@ -16,7 +17,7 @@ class Job(QThread):
         try:self.result.emit(self.fn(),'')
         except Exception as e:self.result.emit(None,str(e))
 def api(path,params):
-    with urlopen(Request('https://hub.docker.com/v2/'+path+'?'+urlencode(params),headers={'User-Agent':'SFTP-Manager/0.9.6.2'}),timeout=20) as r:
+    with urlopen(Request('https://hub.docker.com/v2/'+path+'?'+urlencode(params),headers={'User-Agent':'SFTP-Manager/'+APP_VERSION}),timeout=20) as r:
         return json.loads(r.read(2000000))
 class HubDialog(QDialog):
     def __init__(self,parent):
@@ -24,7 +25,7 @@ class HubDialog(QDialog):
         l=QVBoxLayout(self); h=QHBoxLayout(); l.addLayout(h); title=QLabel('Docker Hub — Public Image Registry'); title.setStyleSheet(BANNER); logo=QLabel(); logo.setPixmap(QPixmap(str(Path(__file__).parent/'assets'/'docker_hub.png')).scaled(40,40,Qt.AspectRatioMode.KeepAspectRatio)); h.addWidget(logo); h.addWidget(title,1); help=QPushButton('Help'); h.addWidget(help); help.clicked.connect(self.help)
         self.target=QComboBox(); self.target.addItems([parent.docker_mode.itemText(i) for i in range(parent.docker_mode.count())]); self.target.setCurrentIndex(parent.docker_mode.currentIndex()); h=QHBoxLayout(); l.addLayout(h); h.addWidget(self.target,1); h.addWidget(help_button(self,"Select the engine that will download the image. Remote Docker requires an administrative SSH connection with Docker access."))
         h=QHBoxLayout(); l.addLayout(h); self.query=QLineEdit(); self.query.setPlaceholderText('Search public images'); self.query.setText('docker'); h.addWidget(self.query,1); search=QPushButton('Search'); h.addWidget(search); search.clicked.connect(self.search); self.query.returnPressed.connect(self.search); h.addWidget(help_button(self,"Search public Docker Hub repositories by name. Results are limited to the first page."))
-        body=QHBoxLayout(); l.addLayout(body,10); self.items=QListWidget(); body.addWidget(self.items,3); self.details=QTextBrowser(); self.details.setOpenExternalLinks(False); self.details.setOpenLinks(False); self.details.anchorClicked.connect(self.open_detail_link); self.details.setMinimumWidth(270); self.details.setHtml("<h3>Repository information</h3>Select a repository to view information and tags."); body.addWidget(self.details,2); self.items.currentRowChanged.connect(self.selection_changed); self.items.itemDoubleClicked.connect(lambda _:self.tags()); self.names=[]; self.metadata={}; self.repo_data={}; self.repo_tags={}; self.pending_info=None
+        body=QHBoxLayout(); l.addLayout(body,10); self.items=QTableWidget(0,4); self.items.setHorizontalHeaderLabels(["Repository","Description","Stars","Publisher"]); self.items.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows); self.items.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection); self.items.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers); self.items.setAlternatingRowColors(True); self.items.horizontalHeader().setSectionResizeMode(1,QHeaderView.ResizeMode.Stretch); self.items.setColumnWidth(0,190); self.items.setColumnWidth(2,65); self.items.setColumnWidth(3,100); body.addWidget(self.items,3); self.details=QTextBrowser(); self.details.setOpenExternalLinks(False); self.details.setOpenLinks(False); self.details.anchorClicked.connect(self.open_detail_link); self.details.setMinimumWidth(270); self.details.setHtml("<h3>Repository information</h3>Select a repository to view information and tags."); body.addWidget(self.details,2); self.items.itemSelectionChanged.connect(self.selection_changed); self.items.itemDoubleClicked.connect(lambda _:self.tags()); self.names=[]; self.metadata={}; self.repo_data={}; self.repo_tags={}; self.pending_info=None
         h=QHBoxLayout(); l.addLayout(h); tags=QPushButton('View Tags'); tags.clicked.connect(self.tags); h.addWidget(tags); self.tag=QComboBox(); self.tag.setEditable(True); self.tag.addItem('latest'); h.addWidget(self.tag,1); pull=QPushButton('Pull Image'); pull.clicked.connect(self.pull); h.addWidget(pull); h.addWidget(help_button(self,"View Tags lists available versions. Pull Image downloads the selected tag to the selected engine; it does not start a container."))
         self.log=QPlainTextEdit(); self.log.setReadOnly(True); self.log.setMaximumHeight(140); self.log.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed); self.activity=QPushButton('Show activity'); self.activity.setCheckable(True); self.activity.toggled.connect(self.toggle_activity); activity_row=QHBoxLayout(); activity_row.addWidget(self.activity,1); clear=QPushButton("Clear"); clear.clicked.connect(self.log.clear); activity_row.addWidget(clear); l.addLayout(activity_row); l.addWidget(self.log,0); self.log.hide(); self.status=QLabel('Ready — public images only'); l.addWidget(self.status); close=QPushButton('Close'); close.clicked.connect(self.reject); footer=QHBoxLayout(); footer.addStretch(); footer.addWidget(close); l.addLayout(footer)
         for button in self.findChildren(QPushButton):
@@ -56,16 +57,19 @@ class HubDialog(QDialog):
         q=self.query.text().strip()
         if not q or self.busy():return
         def done(data):
-            self.items.clear(); self.names=[]; self.metadata.clear(); self.repo_data.clear(); self.repo_tags.clear(); self.pending_info=None; self.details.setHtml('<h3>Repository information</h3>Select a repository to view information and tags.')
+            self.items.setSortingEnabled(False); self.items.setRowCount(0); self.names=[]; self.metadata.clear(); self.repo_data.clear(); self.repo_tags.clear(); self.pending_info=None; self.details.setHtml('<h3>Repository information</h3>Select a repository to view information and tags.')
             for r in data.get('results',[]):
                 name=r.get('repo_name') or r.get('name')
                 if name:
                     self.names.append(name); self.metadata[name]=r
-                    item=QListWidgetItem(); self.items.addItem(item); row=QWidget(); line=QHBoxLayout(row); line.setContentsMargins(3,2,3,2)
-                    logo=QLabel(); logo.setPixmap(QPixmap(str(Path(__file__).parent/'assets'/'docker_hub.png')).scaled(22,22,Qt.AspectRatioMode.KeepAspectRatio)); line.addWidget(logo)
-                    label=QLabel(name+' — '+str(r.get('short_description') or 'No description supplied')); label.setTextFormat(Qt.TextFormat.PlainText); label.setWordWrap(True); line.addWidget(label,1); label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents); logo.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents); row.mousePressEvent=lambda event,i=item:self.items.setCurrentItem(i)
-                    b=QPushButton('?'); b.setAutoDefault(False); b.setFixedWidth(30); line.addWidget(b); b.clicked.connect(lambda checked=False,n=name,i=item:(self.items.setCurrentItem(i),self.info(n)))
-                    item.setSizeHint(row.sizeHint()); self.items.setItemWidget(item,row)
+                    row=self.items.rowCount(); self.items.insertRow(row)
+                    publisher='Official' if r.get('is_official') else 'Verified' if r.get('is_verified') else '—'
+                    for col,value in enumerate((name,r.get('short_description') or 'No description supplied',r.get('star_count'),publisher)):
+                        item=QTableWidgetItem(str(value) if value is not None else '—'); item.setToolTip(item.text())
+                        if col==0:item.setIcon(QIcon(str(Path(__file__).parent/'assets'/'docker_hub.png')))
+                        if col==2 and isinstance(value,int):item.setData(Qt.ItemDataRole.DisplayRole,value)
+                        self.items.setItem(row,col,item)
+            self.items.setSortingEnabled(True)
             self.status.setText(f'{len(self.names)} results (first page)'); self.log.appendPlainText(time.strftime("[%H:%M:%S] ")+f"Search completed: {len(self.names)} results for {q}")
         self.start(lambda:api('search/repositories/',{'query':q,'page_size':25}),done)
     def selection_changed(self,*_):
@@ -90,7 +94,8 @@ class HubDialog(QDialog):
             def heading(t):return '<h4 style="background:#402667;color:white;padding:4px">'+t+'</h4>'
             self.details.setHtml('<h3 style="background:#380083;color:white">'+escape(name)+'</h3>'+heading('What it is')+escape(str(description))+heading('Publisher documentation / common use')+escape(str(full)[:12000]).replace('\n','<br>')+heading('Tags (first page)')+(links or 'No tags loaded')+heading('More information')+'<a href="'+escape(url)+'">Open Docker Hub repository</a>')
         display()
-        if name in self.repo_data and name in self.repo_tags:return
+        if name in self.repo_data and name in self.repo_tags:
+            self.tag.clear(); self.tag.addItems(self.repo_tags[name]); self.status.setText("Ready — Repository selected: "+name); return
         if self.busy():self.pending_info=name;return
         def work():
             data=api('repositories/'+quote(repo,safe='/')+'/',{})
@@ -107,7 +112,7 @@ class HubDialog(QDialog):
         if url.scheme()=='tag':self.tag.setCurrentText(unquote(url.toString()[4:]))
         elif url.scheme()=='https':QDesktopServices.openUrl(url)
     def selected(self):
-        i=self.items.currentRow(); return self.names[i] if 0<=i<len(self.names) else ''
+        i=self.items.currentRow(); item=self.items.item(i,0) if i>=0 else None; return item.text() if item else ''
     def tags(self):
         name=self.selected()
         if not name:return

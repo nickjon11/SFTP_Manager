@@ -1,5 +1,6 @@
 """Retro SFTP Manager: secure SFTP file browsing and transfers."""
 from .media_types import AUDIO, VIDEO
+from .version import APP_VERSION
 import sys
 import os
 import stat
@@ -409,7 +410,7 @@ class Manager(QMainWindow):
         self.remote_entries = []
         self.transfer_history = []
         self.connect_worker = None
-        self.setWindowTitle('SFTP Manager v1.0.1')
+        self.setWindowTitle(f'SFTP Manager v{APP_VERSION}')
         self.setWindowIcon(QIcon(str(ASSETS / 'app.ico')))
         self.resize(1440, 900)
         self.setMinimumSize(min(1280,self.screen().availableGeometry().width()), min(925,self.screen().availableGeometry().height()))
@@ -425,7 +426,7 @@ class Manager(QMainWindow):
         outer = QVBoxLayout(center)
         outer.setContentsMargins(5, 5, 5, 5)
         outer.setSpacing(5)
-        self.banner = QLabel('  SFTP MANAGER v1.0.1')
+        self.banner = QLabel(f'  SFTP MANAGER v{APP_VERSION}')
         self.banner.setObjectName('banner')
         self.banner.setMinimumHeight(36)
         outer.addWidget(self.banner)
@@ -632,6 +633,10 @@ class Manager(QMainWindow):
         devices=self.connected_devices()
         self.top_tools[1].setEnabled(len(devices)<2 or any(m.file_table.selectionModel().selectedRows() for m in devices))
 
+    def connection_summary(self):
+        count=len(self.connected_devices())
+        return f"{count} device(s) connected" if count else "Not connected"
+
     def connected_devices(self):
         return [m for m in (self,self.secondary) if m and m.sftp]
 
@@ -676,22 +681,28 @@ class Manager(QMainWindow):
             button=QPushButton('View / Edit Permissions');button.setEnabled(bool(name));button.clicked.connect(lambda checked=False,owner=m:owner.show_permissions());col.addWidget(button)
         dialog.exec()
 
-    def open_console(self):
+    def open_console(self, container_id=None, container_name=None):
         transport = self.ssh.get_transport() if self.ssh else None
         if not transport or not transport.is_active():
             QMessageBox.information(self, 'Remote Console',
                 'Connect to a server first. The remote SSH account must allow shell access.')
             return
         if self.console_dialog is not None and self.console_dialog.isVisible():
+            if container_id or getattr(self.console_dialog, "container_id", None):
+                QMessageBox.information(self,"Terminal","Close the existing console before opening another shell."); return
             self.console_dialog.raise_()
             self.console_dialog.activateWindow()
             return
 
         dialog = QDialog(self)
         dialog.setWindowTitle('SFTP Manager — '+('Console 2' if self.primary else 'Console 1' if self.secondary and self.secondary.ssh else 'Remote Console')+' — '+self.connected_host)
+        if container_id:
+            dialog.setWindowTitle('SFTP Manager — Docker Container Terminal — '+(container_name or container_id[:12]))
+            dialog.setWindowIcon(icon('docker_hub'))
         dialog.resize(1180, 780)
         dialog.setMinimumSize(700, 460)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+        dialog.container_id = container_id
         self.console_dialog = dialog
         layout = QVBoxLayout(dialog)
         layout.setSpacing(6)
@@ -711,6 +722,8 @@ class Manager(QMainWindow):
         status = QLabel()
         status.setObjectName('consoleStatus')
         status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        if container_id:
+            logo=QLabel(); logo.setPixmap(icon('docker_hub').pixmap(QSize(32,32))); top.addWidget(logo)
         top.addWidget(status, 1)
         clock_icon = QLabel()
         clock_icon.setPixmap(icon('console_clock').pixmap(QSize(16, 16)))
@@ -726,7 +739,7 @@ class Manager(QMainWindow):
         layout.addWidget(status_banner)
 
         def show_console_help():
-            show_help(self,'SSH Console')
+            show_help(self,'Docker Container Terminal' if container_id else 'SSH Console')
         help_button.clicked.connect(show_console_help)
 
         appearance_toggle = QToolButton()
@@ -817,7 +830,7 @@ class Manager(QMainWindow):
             output.wall_bg=bg
             apply_wallpaper()
             status.setText(
-                f'  Remote SSH Terminal: {self.connected_user}@{self.connected_host}'
+                f'  {"DOCKER CONTAINER TERMINAL — "+(container_name or container_id[:12]) if container_id else "Remote SSH Terminal"}: {self.connected_user}@{self.connected_host}'
                 '    •    Connected (SSH)')
             # The connection bar keeps the same fixed purple style as
             # the main window, regardless of the selected terminal theme.
@@ -861,7 +874,10 @@ class Manager(QMainWindow):
             channel = transport.open_session(timeout=8)
             columns, rows = output.dimensions()
             channel.get_pty(term='xterm', width=columns, height=rows)
-            channel.invoke_shell()
+            if container_id:
+                if not re.fullmatch(r"[a-f0-9]{12,64}", container_id): raise ValueError("Invalid container ID")
+                channel.exec_command(f"docker exec -it {container_id} /bin/sh")
+            else: channel.invoke_shell()
             self.console_channel = channel
             output.resize_screen(columns, rows)
         except Exception as exc:
@@ -996,6 +1012,11 @@ class Manager(QMainWindow):
 
     def connect_saved(self,p,mode):
         kind='sftp' if mode=='sftp' else 'ssh'; host=p['host']; port=p[kind+'_port']; user=p[kind+'_user']
+        if not self.primary and self.secondary and self.secondary.ssh and self.secondary.connected_host==f'{host}:{port}' and self.secondary.connected_user==user and self.secondary.ssh.get_transport().is_active():
+            if mode=='docker':
+                self.change_page(6); self.docker_mode.setCurrentIndex(2); self.docker_action('refresh');return
+            if mode=='sftp' and self.secondary.sftp:self.change_page(2);return
+            return self.secondary.connect_saved(p,mode)
         same=self.ssh and self.connected_host==f'{host}:{port}' and self.connected_user==user and self.ssh.get_transport() and self.ssh.get_transport().is_active()
         client=self.ssh if same else None
         temporary=mode=='info' and not same
@@ -1135,11 +1156,13 @@ class Manager(QMainWindow):
         placeholder=QWidget(); placeholder.setMaximumWidth(0); layout.insertWidget(index,placeholder); layout.removeWidget(panel)
         dialog=QDialog(self); dialog.setWindowTitle('SFTP Manager — '+manager.device_display_name()); dialog.resize(850,650); dialog.setWindowFlag(Qt.WindowType.Window,True)
         detach=next((b for b in panel.findChildren(QPushButton) if b.text()=='Open in window'),None)
-        if detach:detach.hide()
+        detach_buttons=[b for b in self.pages.widget(2).findChildren(QPushButton) if b.text()=='Open in window']
+        if detach and detach not in detach_buttons:detach_buttons.append(detach)
+        for b in detach_buttons:b.hide()
         v=QVBoxLayout(dialog); v.addWidget(panel); dock=QPushButton('Dock device'); v.addWidget(dock); dock.clicked.connect(dialog.close)
         self.detached_device=dialog
         def restore():
-            if detach:detach.show()
+            for b in detach_buttons:b.show()
             v.removeWidget(panel); layout.removeWidget(placeholder); layout.insertWidget(index,panel,1); panel.show(); placeholder.deleteLater(); self.detached_device=None; dialog.deleteLater()
         dialog.finished.connect(restore); dialog.show()
 
@@ -1495,6 +1518,10 @@ class Manager(QMainWindow):
         self.update_dashboard()
         if was_connected:self.record_event('Connection lost' if lost else 'Disconnected from SFTP server')
         self.status.setText('Disconnected  |  Connect to a server to access files')
+        root=self.primary or self
+        if root.dual_widgets:
+            root.status.setText(root.connection_summary())
+            root.server_note.setText(root.connection_summary())
         if lost_name:
             root=self.primary or self
             notice=QMessageBox(QMessageBox.Icon.Warning,'SFTP Manager — Connection Lost','Connection lost: '+lost_name+'\nCheck the network and reconnect using Connect or Servers.',QMessageBox.StandardButton.Ok,root)
@@ -2036,7 +2063,7 @@ class Manager(QMainWindow):
         controls.addWidget(clear);controls.addWidget(export);controls.addStretch()
         lay.addLayout(controls)
         self.pages.addWidget(activity)
-        docker,lay=self.page('Docker','Manage local Docker Desktop or a remote Docker Engine over SSH. Engine access is highly privileged.')
+        docker,lay=self.page('Docker Manager','Manage local Docker Desktop or a remote Docker Engine over SSH. Engine access is highly privileged.')
         modebar=QHBoxLayout()
         modebar.addWidget(QLabel('Docker connection:'))
         self.docker_mode=QComboBox()
@@ -2083,7 +2110,7 @@ class Manager(QMainWindow):
         self.docker_toolbar_layout.setContentsMargins(2,2,2,2)
         self.docker_toolbar_layout.setSpacing(5)
         self.docker_toolbar_buttons=[]
-        for label,action in [('Refresh','refresh'),('Start','start'),('Stop','stop'),('Restart','restart'),('Logs','logs'),('Inspect','inspect'),('Stats','stats'),('Create Container','create'),('Docker Compose','compose'),('Remove','remove')]:
+        for label,action in [('Refresh','refresh'),('Start','start'),('Stop','stop'),('Restart','restart'),('Terminal','terminal'),('Inspect','inspect'),('Stats','stats'),('Create Container','create'),('Docker Compose','compose'),('Remove','remove')]:
             button=QPushButton(label)
             button.setMinimumSize(0,0)
             button.setSizePolicy(QSizePolicy.Policy.Fixed,QSizePolicy.Policy.Fixed)
@@ -2091,7 +2118,7 @@ class Manager(QMainWindow):
             button.setToolTip({
                 'refresh':'Reload containers', 'start':'Start selected container',
                 'stop':'Stop selected container', 'restart':'Restart selected container',
-                'logs':'Show container logs', 'inspect':'Inspect container configuration',
+                'terminal':'Open a shell inside the selected remote container', 'inspect':'Inspect container configuration',
                 'stats':'Show container usage', 'create':'Create a new container',
                 'compose':'Manage Compose services', 'remove':'Remove selected container'
             }.get(action,''))
@@ -2137,7 +2164,7 @@ class Manager(QMainWindow):
         self.docker_action_grid.setContentsMargins(6,8,6,6)
         self.docker_action_grid.setSpacing(5)
         self.docker_action_buttons=[]
-        for label,action in [('Start','start'),('Stop','stop'),('Restart','restart'),('Logs','logs'),('Inspect','inspect'),('Stats','stats'),('Remove Container','remove')]:
+        for label,action in [('Start','start'),('Stop','stop'),('Restart','restart'),('Terminal','terminal'),('Inspect','inspect'),('Stats','stats'),('Remove Container','remove')]:
             btn=QPushButton(label)
             btn.setMinimumSize(0,0)
             btn.setSizePolicy(QSizePolicy.Policy.Fixed,QSizePolicy.Policy.Fixed)
@@ -2186,23 +2213,23 @@ class Manager(QMainWindow):
         self.docker_output.setReadOnly(True)
         self.docker_output.setPlaceholderText('Docker command output and errors')
         self.docker_output.setMinimumHeight(55)
-        self.docker_output.setMaximumHeight(110)
+        self.docker_output.setMaximumHeight(300)
 
         middle=QSplitter(Qt.Orientation.Vertical)
-        middle.addWidget(self.docker_table)
-        details_panel=QWidget()
-        details_layout=QVBoxLayout(details_panel)
-        details_layout.setContentsMargins(0,0,0,0)
-        details_layout.setSpacing(5)
-        details_layout.addWidget(self.docker_tabs,3)
-        details_layout.addWidget(self.docker_output,1)
-        middle.addWidget(details_panel)
-        middle.setChildrenCollapsible(False)
-        middle.setStretchFactor(0,2)
-        middle.setStretchFactor(1,3)
-        middle.setSizes([270,340])
-        self.docker_splitter=middle
-        lay.addWidget(middle,1)
+        container_split=QSplitter(Qt.Orientation.Horizontal)
+        container_split.addWidget(self.docker_table)
+        logs_panel=QWidget(); logs_layout=QVBoxLayout(logs_panel)
+        logbar=QHBoxLayout(); logbar.addWidget(QLabel('Container Logs'),1)
+        self.docker_logs_live=QCheckBox('Auto refresh'); self.docker_logs_live.setChecked(True); logbar.addWidget(self.docker_logs_live)
+        logrefresh=QPushButton('Refresh'); logrefresh.clicked.connect(self.refresh_container_logs); logbar.addWidget(logrefresh)
+        logs_layout.addLayout(logbar)
+        self.docker_logs=QPlainTextEdit(); self.docker_logs.setReadOnly(True); self.docker_logs.setPlaceholderText('Select a container to view logs'); logs_layout.addWidget(self.docker_logs)
+        self.docker_log_worker=None; self.docker_log_key=None
+        self.docker_log_timer=QTimer(self); self.docker_log_timer.setInterval(5000); self.docker_log_timer.timeout.connect(lambda:self.refresh_container_logs() if self.docker_logs_live.isChecked() and self.pages.currentWidget() is self.docker_scroll else None); self.docker_log_timer.start()
+        container_split.addWidget(logs_panel); container_split.setSizes([700,450]); middle.addWidget(container_split)
+        middle.addWidget(self.docker_tabs)
+        details_panel=QWidget(); details_layout=QVBoxLayout(details_panel); details_layout.addWidget(QLabel('Docker Command Output')); details_layout.addWidget(self.docker_output)
+        middle.addWidget(details_panel); middle.setSizes([300,240,120]); self.docker_splitter=middle; lay.addWidget(middle,1)
 
         self.docker_monitor_label=QLabel('Select a running container for live statistics in the sidebar.')
         self.docker_monitor_label.setWordWrap(True)
@@ -2350,6 +2377,9 @@ class Manager(QMainWindow):
          'Help':['Getting Started','User Guide','Keyboard Shortcuts','Generate Diagnostic Report','-','About SFTP Manager']}
         for name,entries in specs.items():
             menu=self.menuBar().addMenu(name)
+            if name=='View':
+                self.view_menu=menu
+                menu.aboutToShow.connect(self.rebuild_view_menu)
             for label in entries:
                 if label=='-':menu.addSeparator();continue
                 action=QAction(label,self)
@@ -2359,6 +2389,29 @@ class Manager(QMainWindow):
                 elif label=='Small Icons':action.setIcon(icon('small_icons'))
                 action.triggered.connect(lambda checked=False,n=label:self.menu_action(n))
                 menu.addAction(action)
+
+    def rebuild_view_menu(self):
+        menu=self.view_menu; menu.clear()
+        menu.addAction('Refresh',lambda:self.menu_action('Refresh')).setShortcut('F5');menu.addSeparator()
+        dual=bool(self.secondary and self.secondary.ssh)
+        for label in ('Large Icons','Small Icons','List View','Details View'):
+            ico=icon('large_icons' if label=='Large Icons' else 'small_icons') if label in ('Large Icons','Small Icons') else QIcon()
+            if dual:
+                sub=menu.addMenu(ico,label)
+                for i,device in enumerate((self,self.secondary),1):
+                    a=sub.addAction('Device '+str(i));a.setCheckable(True);a.setChecked(getattr(device,'file_view_mode','Details View')==label)
+                    a.triggered.connect(lambda checked=False,d=device,n=label:d.apply_file_view(n))
+            else:
+                a=menu.addAction(ico,label);a.setCheckable(True);a.setChecked(getattr(self,'file_view_mode','Details View')==label);a.triggered.connect(lambda checked=False,n=label:self.apply_file_view(n))
+        menu.addSeparator()
+        for label in ('Toggle Dark / Light Mode','Fullscreen'):
+            a=menu.addAction(label,lambda checked=False,n=label:self.menu_action(n))
+            if label=='Fullscreen':a.setShortcut('F11')
+
+    def apply_file_view(self,mode):
+        self.file_view_mode=mode
+        self.set_file_icon_size(mode=='Large Icons')
+        for col in range(1,self.file_table.columnCount()):self.file_table.setColumnHidden(col,mode=='List View')
 
     def menu_action(self,name):
         if name=='Connect to Server…':self.begin_connection_attempt()
@@ -2400,7 +2453,7 @@ class Manager(QMainWindow):
         elif name=='Generate Diagnostic Report':
             from .diagnostics import show_diagnostics
             show_diagnostics(self)
-        elif name=='About SFTP Manager':QMessageBox.about(self,'About SFTP Manager','Secure File Transfer Protocol (SFTP) Manager\nSFTP Manager v1.0.1\nBuild 1.0.1.1\nIT610 Project - Jonathan Lachman - 2026.')
+        elif name=='About SFTP Manager':QMessageBox.about(self,'About SFTP Manager','Secure File Transfer Protocol (SFTP) Manager\nSFTP Manager v1.0.2\nBuild 1.0.2\nIT610 Project - Jonathan Lachman - 2026.')
         else:self.demo_action(name)
 
     def open_deploy(self):
@@ -2494,9 +2547,13 @@ class Manager(QMainWindow):
             self.docker_quick.clear()
         host=self.docker_host() or self
         host.docker_stats_history.clear()
+        if c and c.get("State")=="running":
+            host.host_monitor.mode.setCurrentIndex(1)
+            host.host_monitor.note.setText("Container: "+str(c.get("Names","")))
         if host.host_monitor.mode.currentIndex():
-            for val,bar,graph in host.docker_metrics.values():val.setText('—');bar.setValue(0);graph.clear()
+            for val,bar,graph in host.docker_metrics.values():val.setText('—');bar.setValue(0);graph.clear();graph.last_total=None
         self.docker_monitor_interval()
+        if hasattr(self,"docker_logs"):self.refresh_container_logs()
 
     def docker_monitor_interval(self):
         self.docker_poll.stop()
@@ -2643,11 +2700,37 @@ class Manager(QMainWindow):
         if hasattr(self, 'docker_resolution_warning'):
             QTimer.singleShot(0, self._update_docker_resolution)
 
+    def refresh_container_logs(self):
+        c=self.docker_selected(); mode=self.docker_mode.currentIndex(); host=self.docker_host(); ssh=host.ssh if host else None
+        cid=(c or {}).get('ID',''); key=(mode,id(ssh),cid)
+        if key!=self.docker_log_key:
+            self.docker_log_key=key; self.docker_logs.clear()
+        if not re.fullmatch(r'[a-f0-9]{12,64}',cid) or (mode!=0 and not ssh):return
+        if self.docker_log_worker is not None and self.docker_log_worker.isRunning():return
+        command='docker logs --tail 120 --timestamps '+shlex.quote(cid)
+        worker=LocalDockerWorker('logs',command,self) if mode==0 else DockerCommandWorker(ssh,'logs',command,self)
+        self.docker_log_worker=worker
+        def result(action,out,err,code):
+            current=self.docker_host(); current_ssh=current.ssh if current else None
+            if key!=(self.docker_mode.currentIndex(),id(current_ssh),(self.docker_selected() or {}).get('ID','')):return
+            text='\n'.join(x.strip() for x in (out,err) if x.strip())
+            self.docker_logs.setPlainText(('Log retrieval failed: ' if code else '')+(text or '(No container logs available)'))
+            self.docker_logs.verticalScrollBar().setValue(self.docker_logs.verticalScrollBar().maximum())
+        worker.finished_command.connect(result); worker.start()
+
     def docker_action(self, action):
+        if action=="logs":self.refresh_container_logs();return
         mode=self.docker_mode.currentIndex()
         host=self.docker_host(); ssh=host.ssh if host else None
         if mode!=0 and (not ssh or not ssh.get_transport() or not ssh.get_transport().is_active()):
             self.docker_note.setText('Connect to your remote SSH server first.');return
+        if action=='terminal':
+            c=self.docker_selected()
+            if not c or c.get('State')!='running':
+                self.docker_note.setText('Select a running container first.');return
+            if mode==0:
+                QMessageBox.information(self,'Container Terminal','Local engine terminal is not supported in this release.');return
+            host.open_console(c.get('ID',''),c.get('Names'));return
         if self.docker_worker is not None and self.docker_worker.isRunning():
             if action not in ('stats_live','refresh'):self.docker_note.setText('Docker operation already running; please wait.')
             return
@@ -2691,7 +2774,8 @@ class Manager(QMainWindow):
         self.docker_worker=(LocalDockerWorker(action,command,self) if mode==0
                             else DockerCommandWorker(ssh,action,command,self))
         worker=self.docker_worker
-        worker.finished_command.connect(lambda a,o,e,c: self.docker_result(a,o,e,c) if self.docker_mode.currentIndex()==mode and (mode==0 or (self.docker_host() and self.docker_host().ssh is ssh)) else None)
+        selected_id=(self.docker_selected() or {}).get("ID")
+        worker.finished_command.connect(lambda a,o,e,c: self.docker_result(a,o,e,c) if self.docker_mode.currentIndex()==mode and (mode==0 or (self.docker_host() and self.docker_host().ssh is ssh)) and (a not in ("stats","stats_live","logs","inspect") or (self.docker_selected() or {}).get("ID")==selected_id) else None)
         worker.finished.connect(lambda: QTimer.singleShot(0,lambda:self.docker_action("refresh")) if self.docker_mode.currentIndex()!=mode else None)
         self.docker_worker.start()
 
@@ -2855,7 +2939,7 @@ class Manager(QMainWindow):
         if hasattr(self, 'docker_resolution_warning'):
             QTimer.singleShot(0, self._update_docker_resolution)
         for i,b in enumerate(self.nav_buttons):b.setChecked(i==index)
-        self.status.setText(f'{PAGES[index]}  |  ' + ('Connected to SFTP server' if self.sftp else 'Not connected'))
+        self.status.setText(f'{PAGES[index]}  |  ' + self.connection_summary())
 
     def filter_files(self,query):
         if self.sftp:
