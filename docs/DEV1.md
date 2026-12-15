@@ -1,0 +1,2 @@
+# v1.0.3 Development 1
+Experimental source build. Resource tables, inspect/remove/create (volumes/networks), animated indeterminate pull indicator, double-click pull confirmation, clickable saved server notification. No forced removal. GIF supplied for private testing; redistribution rights unverified. Download history, exact progress, update checks, network attachment and volume browsing are pending. No live Docker or GUI validation performed.

@@ -265,7 +265,13 @@ class ServerManager(QWidget):
         def dismiss():
             if label in self.toasts:self.toasts.remove(label)
             label.deleteLater()
-        QTimer.singleShot(6000,dismiss)
+        if not lost:
+            label.setCursor(Qt.CursorShape.PointingHandCursor); label.setToolTip('Click to connect using saved address and port')
+            def connect_toast(event):
+                if event.button()==Qt.MouseButton.LeftButton:
+                    dismiss(); self.main.begin_connection_attempt(p,'available')
+            label.mousePressEvent=connect_toast
+        QTimer.singleShot(10000,lambda:dismiss() if label in self.toasts else None)
 
     def status_of(self,p):
         for manager in (self.main,getattr(self.main,'secondary',None)):

@@ -635,7 +635,8 @@ class Manager(QMainWindow):
 
     def connection_summary(self):
         count=len(self.connected_devices())
-        return f"{count} device(s) connected" if count else "Not connected"
+        ssh_only=sum(1 for m in (self,self.secondary) if m and m.ssh and not m.sftp)
+        return (f"{count} device(s) connected" if count else "") + (f" | {ssh_only} SSH only" if count and ssh_only else f"{ssh_only} SSH only" if ssh_only else "") or "Not connected"
 
     def connected_devices(self):
         return [m for m in (self,self.secondary) if m and m.sftp]
@@ -1011,12 +1012,17 @@ class Manager(QMainWindow):
         self.server_manager.cache_device(host,port,info)
 
     def connect_saved(self,p,mode):
+        notification = mode == 'available'
+        if notification:
+            mode = 'sftp' if p.get('sftp_user') else 'ssh'
         kind='sftp' if mode=='sftp' else 'ssh'; host=p['host']; port=p[kind+'_port']; user=p[kind+'_user']
+        if not user:
+            QMessageBox.warning(self,'Connection configuration','Configure a username in the saved server profile first.'); return
         if not self.primary and self.secondary and self.secondary.ssh and self.secondary.connected_host==f'{host}:{port}' and self.secondary.connected_user==user and self.secondary.ssh.get_transport().is_active():
             if mode=='docker':
                 self.change_page(6); self.docker_mode.setCurrentIndex(2); self.docker_action('refresh');return
             if mode=='sftp' and self.secondary.sftp:self.change_page(2);return
-            return self.secondary.connect_saved(p,mode)
+            return self.secondary.connect_saved(p,'available' if notification else mode)
         same=self.ssh and self.connected_host==f'{host}:{port}' and self.connected_user==user and self.ssh.get_transport() and self.ssh.get_transport().is_active()
         client=self.ssh if same else None
         temporary=mode=='info' and not same
@@ -1025,7 +1031,10 @@ class Manager(QMainWindow):
                 if self.primary and self.duplicate_endpoint(host,port):return
                 if self.ssh and not temporary:
                     choice=QMessageBox(self); choice.setWindowTitle('Switch connection'); choice.setText('Choose how to connect to the saved server.'); replace=choice.addButton('Replace connection',QMessageBox.ButtonRole.AcceptRole); second=choice.addButton('Connect as second device',QMessageBox.ButtonRole.ActionRole); choice.addButton(QMessageBox.StandardButton.Cancel); second.setEnabled(mode=='sftp' and not self.primary and not (self.secondary and self.secondary.ssh) and self.preferences.value('secondary_enabled',True,type=bool)); choice.exec()
-                    if choice.clickedButton() is second:return self.connect_secondary(p)
+                    if choice.clickedButton() is second:
+                        self.connect_secondary(p)
+                        if notification and self.secondary and self.secondary.sftp and p.get('ssh_user') == user and p.get('ssh_port') == port:self.secondary.open_console()
+                        return
                     if choice.clickedButton() is not replace:return
                     self.disconnect_demo()
                     if self.ssh:return
@@ -1038,17 +1047,31 @@ class Manager(QMainWindow):
                 client.connect(host,port=port,username=user,password=password,timeout=7,auth_timeout=7,banner_timeout=7,look_for_keys=False,allow_agent=False)
             if mode=='info':
                 self.collect_device(client,host,port); return
-            if mode=='sftp' and (not same or not self.sftp):self.sftp=client.open_sftp(); self.remote_path=self.sftp.normalize('.')
+            if (mode=='sftp' or notification) and (not same or not self.sftp):
+                channel=None
+                try:
+                    channel=client.open_sftp(); path=channel.normalize('.')
+                    self.sftp=channel; self.remote_path=path
+                    self.remote_back_history.clear(); self.remote_forward_history.clear(); self.update_remote_navigation_buttons()
+                except Exception as exc:
+                    if channel:channel.close()
+                    if mode=='sftp':raise
+                    self.sftp=None; self.record_event('SFTP unavailable: '+str(exc),'ERROR')
             self.ssh=client; client.get_transport().set_keepalive(5); self.connected_host=f'{host}:{port}'; self.connected_user=user
-            self.globe_label.setText('ONLINE'); self.connect_button.setEnabled(self.primary is None); self.disconnect_button.setEnabled(True); self.server_note.setText(f'  {host}:{port}\n  Connected as {user}')
+            self.globe_label.setText('ONLINE' if self.sftp else 'SSH ONLY'); self.connect_button.setEnabled(self.primary is None); self.disconnect_button.setEnabled(True); self.server_note.setText(f'  {host}:{port}\n  Connected as {user}' + ('' if self.sftp else ' (SSH only)'))
             self.server_manager.register(host,port,user,mode,p)
             if mode!='sftp':
                 try:self.collect_device(client,host,port)
                 except Exception as exc:self.record_event('Device information unavailable: '+str(exc),'ERROR')
-            if mode=='sftp':self.cleanup_uploads(); self.refresh_remote(); self.change_page(2)
-            elif mode=='ssh':self.open_console()
+            if self.sftp and (mode=='sftp' or notification):
+                self.cleanup_uploads(); self.refresh_remote(); self.change_page(2)
+            elif mode=='ssh':
+                self.filter_files(self.search.text()); self.open_console()
             elif mode=='docker':self.change_page(6); self.docker_mode.setCurrentIndex(1); self.docker_action('refresh')
-            self.update_dashboard()
+            self.update_storage(); self.update_dashboard()
+            if notification and mode=='sftp' and p.get('ssh_user')==user and p.get('ssh_port')==port:self.open_console()
+            elif notification and mode=='sftp' and p.get('ssh_user'):
+                self.record_event('Separate SSH endpoint: open SSH Console from the saved profile.')
         except Exception as exc:
             if client and not same and client is not self.ssh:client.close()
             connection_error(self,'Connection failed',exc,'\nCheck saved address, port and credentials. If the endpoint changed, use Network Discovery and verify its fingerprint before editing the profile.')
@@ -2146,6 +2169,8 @@ class Manager(QMainWindow):
         self.docker_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.docker_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.docker_table.itemSelectionChanged.connect(self.docker_selection_changed)
+        from .docker_tables import fit, menu
+        fit(self.docker_table)
 
         self.docker_tabs=QTabWidget()
         self.docker_details=QPlainTextEdit()
@@ -2197,16 +2222,19 @@ class Manager(QMainWindow):
         cl.addWidget(QLabel('Compose operates only in ~/sftp-server; Down does not remove volumes.'))
         cl.addStretch()
         self.docker_tabs.addTab(compose,'Docker Compose')
-        volumes=QWidget()
-        vl=QVBoxLayout(volumes)
-        vb=QPushButton('Refresh Volumes')
-        vb.clicked.connect(lambda:self.docker_action('volumes'))
-        vl.addWidget(vb)
-        vl.addWidget(QLabel('Docker volumes on the Debian host (read-only listing).'))
-        vl.addStretch()
-        self.docker_tabs.addTab(volumes,'Volumes')
-        for title,action in [('Images','images'),('Networks','networks'),('Compose Projects','compose_list')]:
-            panel=QWidget(); pl=QVBoxLayout(panel); button=QPushButton('Refresh '+title); button.clicked.connect(lambda _,a=action:self.docker_action(a)); pl.addWidget(button); pl.addWidget(QLabel('Results appear in Docker command output below.')); pl.addStretch(); self.docker_tabs.addTab(panel,title)
+        self.resource_tables={}
+        self.resource_columns={'volumes':('Name','Driver','Scope','Mountpoint'),'images':('Repository','Tag','ID','CreatedAt','Size'),'networks':('Name','Driver','Scope','ID')}
+        for title,action in [('Volumes','volumes'),('Images','images'),('Networks','networks'),('Compose Projects','compose_list')]:
+            panel=QWidget(); pl=QVBoxLayout(panel); bar=QHBoxLayout(); pl.addLayout(bar)
+            button=QPushButton('Refresh '+title); button.clicked.connect(lambda _,a=action:self.docker_action(a)); bar.addWidget(button)
+            if action in self.resource_columns:
+                table=QTableWidget(0,len(self.resource_columns[action])); table.setHorizontalHeaderLabels(self.resource_columns[action]); table.setAlternatingRowColors(True); table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows); table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection); table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers); table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive); table.horizontalHeader().setStretchLastSection(True); pl.addWidget(table); self.resource_tables[action]=table; fit(table)
+                if action=="images":menu(table,lambda:self.resource_operation("images","rm"))
+                for label,op in [('Inspect','inspect'),('Remove','rm')]+([('Create','create')] if action!='images' else []):
+                    btn=QPushButton(label); bar.addWidget(btn); btn.clicked.connect(lambda _,a=action,o=op:self.resource_operation(a,o))
+            else:pl.addWidget(QLabel('Results appear in Docker command output below.'))
+            self.docker_tabs.addTab(panel,title)
+        self.docker_tabs.currentChanged.connect(lambda i: self.docker_action({2:'volumes',3:'images',4:'networks'}.get(i)) if i in (2,3,4) else None)
         hub_panel=QWidget(); hl=QVBoxLayout(hub_panel); hb=QPushButton('Open Docker Hub browser'); hb.clicked.connect(self.open_hub); hl.addWidget(hb); hl.addStretch(); self.docker_tabs.addTab(hub_panel,'Docker Hub')
 
         self.docker_output=QPlainTextEdit()
@@ -2309,7 +2337,7 @@ class Manager(QMainWindow):
 
     def update_dashboard(self):
         if not hasattr(self,'dashboard_values'):return
-        self.dashboard_values['SERVER'].setText('ONLINE' if self.ssh else 'OFFLINE')
+        self.dashboard_values['SERVER'].setText('ONLINE' if self.sftp else 'SSH ONLY' if self.ssh else 'OFFLINE')
         self.dashboard_values['STORAGE'].setText(self.storage_summary if self.sftp else 'N/A')
         self.dashboard_values['USERS'].setText(self.connected_user if self.sftp else 'N/A')
         active=int(bool(self.transfer_worker and self.transfer_worker.isRunning()))
@@ -2519,6 +2547,7 @@ class Manager(QMainWindow):
         self.docker_summary.setText('Docker Host Health: Not checked')
         for name,b in self.docker_cards.items():b.setText(name+'\n—')
         self.docker_table.setRowCount(0);self.docker_selection_changed();self.docker_output.clear()
+        for table in self.resource_tables.values():table.setRowCount(0)
         self.docker_connection_label.setText(self.docker_mode.currentText()+' — click Test connection')
         QTimer.singleShot(0,lambda:self.docker_action('refresh'))
 
@@ -2718,6 +2747,46 @@ class Manager(QMainWindow):
             self.docker_logs.verticalScrollBar().setValue(self.docker_logs.verticalScrollBar().maximum())
         worker.finished_command.connect(result); worker.start()
 
+    def resource_operation(self,kind,op):
+        table=self.resource_tables[kind]; noun={'images':'image','volumes':'volume','networks':'network'}[kind]
+        if kind=='images' and op=='rm':
+            from .docker_tables import image_ref
+            from .hub import HubDialog,Job
+            selected=image_ref(table)
+            if not selected:return
+            ref,ident=selected; mode=self.docker_mode.currentIndex(); host=self.docker_host(); ssh=host.ssh if host else None
+            if mode and (not ssh or not ssh.get_transport() or not ssh.get_transport().is_active()):return
+            if getattr(self,'_image_removal_job',None) and self._image_removal_job.isRunning():return
+            target=str(ssh.get_transport().getpeername()) if mode else 'local Docker engine'
+            if QMessageBox.question(self,'Remove Image',f'Remove {ref} from {target}?',QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes:return
+            def run(args):
+                if mode:
+                    _,out,err=ssh.exec_command('docker '+shlex.join(args),timeout=30); data=out.read().decode(); error=err.read().decode(); code=out.channel.recv_exit_status()
+                else:
+                    p=subprocess.run(['docker']+args,capture_output=True,text=True,timeout=60); data,error,code=p.stdout,p.stderr,p.returncode
+                if code:raise RuntimeError(error or data)
+                return data
+            def work():
+                if run(['image','inspect','--format','{{.Id}}',ref]).strip()!=ident:raise RuntimeError('Image changed; refresh first')
+                if run(['ps','-aq','--filter','ancestor='+ident]).strip():raise RuntimeError('Image is used by a container')
+                return run(['image','rm',ref])
+            def done(value,error):
+                self.record_event('Docker image removal: '+(error or ref))
+                if self.docker_mode.currentIndex()==mode and (not mode or (self.docker_host() and self.docker_host().ssh is ssh)):
+                    self.docker_output.setPlainText(error or value); self.docker_note.setText('Removal failed' if error else 'Image removed'); QTimer.singleShot(300,lambda:self.docker_action('images'))
+            self._image_removal_job=Job(work,self); self._image_removal_job.result.connect(done); self._image_removal_job.start(); return
+        if op=='create':
+            name,ok=QInputDialog.getText(self,'Create '+noun,'Name:')
+            if not ok:return
+        else:
+            row=table.currentRow()
+            if row<0:return
+            name=table.item(row,2 if kind=='images' else 0).text()
+        if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.:-]*',name):return
+        if op in ('rm','create') and QMessageBox.question(self,'Confirm Docker operation',f'{op} {noun} {name} on {self.docker_mode.currentText()}?',QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes:return
+        self._resource_command=f'docker {noun} {op} '+shlex.quote(name)
+        self.docker_action('resource:'+kind)
+
     def docker_action(self, action):
         if action=="logs":self.refresh_container_logs();return
         mode=self.docker_mode.currentIndex()
@@ -2739,7 +2808,9 @@ class Manager(QMainWindow):
         elif action=='create':
             command=self.docker_create_dialog()
             if not command:return
-        elif action in ('volumes','images','networks','compose_list'):command={'volumes':'docker volume ls','images':'docker image ls','networks':'docker network ls','compose_list':'docker compose ls'}[action]
+        elif action in ('volumes','images','networks','compose_list'):command={'volumes':"docker volume ls --format '{{json .}}'",'images':"docker image ls --no-trunc --format '{{json .}}'",'networks':"docker network ls --no-trunc --format '{{json .}}'",'compose_list':'docker compose ls'}[action]
+        elif action.startswith('resource:'):
+            command=self._resource_command
         elif action.startswith('compose_') or action=='compose':
             if action=='compose':self.docker_tabs.setCurrentIndex(1);return
             commands={'compose_check':'config -q','compose_up':'up -d','compose_down':'down','compose_ps':'ps'}
@@ -2799,9 +2870,20 @@ class Manager(QMainWindow):
             except ValueError:pass
             QTimer.singleShot(150,lambda:self.docker_action('volumes'))
             return
-        if action in ('volumes','networks'):
-            self.docker_cards[action.title()].setText(action.title()+'\n'+str(max(0,len(out.strip().splitlines())-1)))
-            if action=='volumes':QTimer.singleShot(150,lambda:self.docker_action('networks'))
+        if action in self.resource_tables:
+            try: rows=[json.loads(line) for line in out.splitlines() if line.strip()]
+            except ValueError:self.docker_note.setText('Invalid resource response');return
+            table=self.resource_tables[action]; table.setSortingEnabled(False); table.setRowCount(len(rows))
+            for r,data in enumerate(rows):
+                for c,key in enumerate(self.resource_columns[action]):
+                    item=QTableWidgetItem(str(data.get(key,'—'))); item.setToolTip(item.text()); table.setItem(r,c,item)
+            from .docker_tables import fit
+            fit(table); table.setSortingEnabled(True); self.docker_cards[action.title()].setText(action.title()+'\n'+str(len(rows)))
+            self.docker_note.setText(action.title()+' refreshed')
+            if action=='volumes':QTimer.singleShot(200,lambda:self.docker_action('networks'))
+            return
+        if action.startswith('resource:'):
+            self.docker_output.setPlainText(out.strip() or 'Completed'); self.docker_note.setText('Resource operation completed'); QTimer.singleShot(200,lambda:self.docker_action(action.split(':')[1]));return
         if action=='refresh':
             if getattr(self,'_docker_last_error',False):
                 self.docker_output.clear(); self._docker_last_error=False
@@ -2824,6 +2906,8 @@ class Manager(QMainWindow):
                     self.docker_table.setItem(row,col,item)
                 if c.get('ID')==old_id:selected_row=row
             if selected_row is not None:self.docker_table.selectRow(selected_row)
+            from .docker_tables import fit
+            fit(self.docker_table)
             self.docker_table.blockSignals(False)
             self.docker_filter_rows(self.docker_search.text())
             if old_id != (self.docker_selected() or {}).get('ID'):
@@ -2952,6 +3036,7 @@ class Manager(QMainWindow):
                 rows.append((e.filename,size,'Folder' if folder else 'File',modified))
         else:
             rows=[]
+        self.offline_notice.setText('SSH connected — SFTP unavailable or not opened' if self.ssh else 'No files, need a connection first to access')
         self.offline_notice.setVisible(not bool(self.sftp))
         self.file_table.setVisible(bool(self.sftp))
         self.file_table.setSortingEnabled(False)
@@ -2965,7 +3050,7 @@ class Manager(QMainWindow):
                     cell.setData(Qt.ItemDataRole.UserRole,values[0])
                 self.file_table.setItem(row,col,cell)
         self.file_table.setSortingEnabled(True)
-        if hasattr(self,'status'):self.status.setText(f'{len(rows)} items  |  '+('SFTP connected' if self.sftp else 'Not connected'))
+        if hasattr(self,'status'):self.status.setText(f'{len(rows)} items  |  '+('SFTP connected' if self.sftp else 'SSH only — SFTP unavailable' if self.ssh else 'Not connected'))
 
     def set_dark(self,value):
         self.dark=bool(value)
