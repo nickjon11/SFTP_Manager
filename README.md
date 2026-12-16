@@ -1,4 +1,4 @@
-# SFTP Manager v1.0.3
+# SFTP Manager v1.0.5
 
 Secure file transfer and remote administration. IT610 Project — Jonathan Lachman — 2026.
 

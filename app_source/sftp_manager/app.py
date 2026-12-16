@@ -1,6 +1,7 @@
 """Retro SFTP Manager: secure SFTP file browsing and transfers."""
 from .media_types import AUDIO, VIDEO
-from .version import APP_VERSION
+from .version import APP_VERSION, BUILD_LABEL
+from .shutdown import connected_devices, exit_prompt, exit_blocker, running
 import sys
 import os
 import stat
@@ -37,8 +38,8 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
 
 HERE = Path(__file__).resolve().parent
 ASSETS = HERE / 'assets'
-PAGES = ['Dashboard', 'Servers', 'My Files', 'Transfers', 'Users', 'Activity', 'Docker', 'Backups', 'Settings']
-PAGE_ICONS = ['computer', 'server', 'folder', 'network', 'users', 'activity', 'docker_hub', 'backup', 'settings']
+PAGES = ['Dashboard', 'Servers', 'My Files', 'Transfers', 'Users', 'Activity', 'Docker', 'Backups', 'Settings', 'Kubernetes']
+PAGE_ICONS = ['computer', 'server', 'folder', 'network', 'users', 'activity', 'docker_hub', 'backup', 'settings', 'kubernetes']
 
 def icon(name):
     return QIcon(str(ASSETS / (name + '.png')))
@@ -410,7 +411,7 @@ class Manager(QMainWindow):
         self.remote_entries = []
         self.transfer_history = []
         self.connect_worker = None
-        self.setWindowTitle(f'SFTP Manager v{APP_VERSION}')
+        self.setWindowTitle(f'SFTP Manager v{BUILD_LABEL}')
         self.setWindowIcon(QIcon(str(ASSETS / 'app.ico')))
         self.resize(1440, 900)
         self.setMinimumSize(min(1280,self.screen().availableGeometry().width()), min(925,self.screen().availableGeometry().height()))
@@ -426,7 +427,7 @@ class Manager(QMainWindow):
         outer = QVBoxLayout(center)
         outer.setContentsMargins(5, 5, 5, 5)
         outer.setSpacing(5)
-        self.banner = QLabel(f'  SFTP MANAGER v{APP_VERSION}')
+        self.banner = QLabel(f'  SFTP MANAGER v{BUILD_LABEL}')
         self.banner.setObjectName('banner')
         self.banner.setMinimumHeight(36)
         outer.addWidget(self.banner)
@@ -476,6 +477,8 @@ class Manager(QMainWindow):
         self.connection_timer.setSingleShot(True)
         self.connection_timer.timeout.connect(self.end_connection_attempt)
         self.active_monitor=QTimer(self); self.active_monitor.timeout.connect(self.monitor_connection); self.active_monitor.start(5000)
+        self.main_toolbar=toolbar
+        toolbar.setSizePolicy(QSizePolicy.Policy.Preferred,QSizePolicy.Policy.Fixed)
         outer.addWidget(toolbar)
         middle = QHBoxLayout()
         middle.setSpacing(5)
@@ -490,7 +493,7 @@ class Manager(QMainWindow):
         side_title.setMinimumHeight(33)
         sl.addWidget(side_title)
         self.nav_buttons=[None]*len(PAGES)
-        for idx in (0,2,5,4,1,3,7,6,8):
+        for idx in (0,2,5,4,1,3,7,6,9,8):
             name=PAGES[idx]
             btn=QPushButton('  '+name)
             btn.setIcon(icon(PAGE_ICONS[idx]))
@@ -501,6 +504,7 @@ class Manager(QMainWindow):
             btn.clicked.connect(lambda checked=False,i=idx:self.change_page(i))
             sl.addWidget(btn)
             self.nav_buttons[idx]=btn
+            if idx==4:btn.hide()
         sl.addStretch(1)
         refresh_frame=QFrame()
         refresh_frame.setObjectName('networkBox')
@@ -511,7 +515,8 @@ class Manager(QMainWindow):
         self.docker_interval.addItems(['Off','3 seconds','5 seconds','10 seconds'])
         self.docker_interval.setCurrentIndex(max(0,self.docker_interval.findText(self.preferences.value("docker_refresh","3 seconds"))))
         self.docker_interval.currentIndexChanged.connect(self.docker_monitor_interval)
-        refresh_layout.addWidget(QLabel('Docker Auto-Refresh'))
+        self.refresh_frame=refresh_frame;self.refresh_label=QLabel('Docker Auto-Refresh');refresh_layout.addWidget(self.refresh_label)
+        self.kube_interval=QComboBox();self.kube_interval.addItems(['Off','15 s','30 s','60 s']);self.kube_interval.hide();refresh_layout.addWidget(self.kube_interval);self.kube_interval.currentIndexChanged.connect(lambda i:self.kubernetes_panel.interval.setCurrentIndex(i))
         refresh_layout.addWidget(self.docker_interval)
         refresh_button=QPushButton('Refresh Now')
         refresh_button.setMinimumHeight(38)
@@ -1496,6 +1501,11 @@ class Manager(QMainWindow):
         self.globe_movie.setPaused(True)
 
     def disconnect_demo(self,lost=False):
+        root=self.primary or self
+        installer=getattr(root,'_kube_installers',{}).get(self.ssh)
+        if not lost and installer and installer.busy():
+            QMessageBox.warning(self,'Installation active','Wait for Kubernetes / Helm setup to finish before disconnecting this device.')
+            installer.showNormal();installer.raise_();return
         lost_name=self.device_display_name() if lost and self.ssh else ''
         if not lost and (self.primary or self).relay.worker and (self.primary or self).relay.worker.isRunning():
             QMessageBox.warning(self,'Transfer active','Wait for server transfer to finish or cancel it first.');return
@@ -1516,9 +1526,16 @@ class Manager(QMainWindow):
         was_connected=bool(self.ssh)
         self.server_manager.disconnected(lost)
         if self.sftp:
-            self.sftp.close();self.sftp=None
+            try:self.sftp.close()
+            except Exception as exc:self.record_event('SFTP channel close: '+str(exc),'ERROR')
+            finally:self.sftp=None
         if self.ssh:
-            self.ssh.close();self.ssh=None
+            try:self.ssh.close()
+            except Exception as exc:
+                self.record_event('SSH close failed: '+str(exc),'ERROR')
+                transport=self.ssh.get_transport()
+                if transport and transport.is_active():raise
+            self.ssh=None
         self.globe_movie.setPaused(True)
         self.globe_label.setText('OFFLINE')
         self.server_note.setText('  DEBIAN 13  •  SFTP\n  No server connection')
@@ -2294,9 +2311,12 @@ class Manager(QMainWindow):
         from .backup_manager import BackupManager
         self.backup_manager=BackupManager(self);self.pages.addWidget(self.backup_manager)
         settings,lay=self.page('Settings','Configure application preferences')
+        settings.setObjectName('settingsPage')
         from .preferences_ui import build_settings
         build_settings(self,lay)
         self.pages.addWidget(settings)
+        from .kubernetes_ui import KubernetesPanel
+        self.kubernetes_panel=KubernetesPanel(self);self.pages.addWidget(self.kubernetes_panel);self.kubernetes_panel.interval.currentIndexChanged.connect(self.kube_interval.setCurrentIndex)
 
     def record_event(self,message,result='OK'):
         timestamp=datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
@@ -2401,8 +2421,9 @@ class Manager(QMainWindow):
          'File':['Connect to Server…','Disconnect','-', 'Upload Files…','Download Files…','New Folder','-','Exit'],
          'Edit':['Cut','Copy','Paste','Rename','Delete','-','Select All','File Properties'],
          'View':['Refresh','-','Large Icons','Small Icons','List View','Details View','-','Toggle Dark / Light Mode','Fullscreen'],
-         'Server':['Deploy New Server…','Remote Desktop','-','Server Status','Connection Settings','-','User Management','File Permissions','Transfer Activity','-','Backup Manager','Server Logs','Administration Settings'],
-         'Help':['Getting Started','User Guide','Keyboard Shortcuts','Generate Diagnostic Report','-','About SFTP Manager']}
+         'Server':['Deploy New Server…','Remote Desktop','-','Docker','Kubernetes','Server Status','Connection Settings','Network Management','-','Transfer Activity','-','Backup Manager','Server Logs'],
+         'Users':['User Management','File Permissions'],
+         'Help':['Welcome Screen','Run Setup Wizard','Getting Started','User Guide','Keyboard Shortcuts','Generate Diagnostic Report','-','About SFTP Manager']}
         for name,entries in specs.items():
             menu=self.menuBar().addMenu(name)
             if name=='View':
@@ -2427,16 +2448,20 @@ class Manager(QMainWindow):
             if dual:
                 sub=menu.addMenu(ico,label)
                 for i,device in enumerate((self,self.secondary),1):
-                    a=sub.addAction('Device '+str(i));a.setCheckable(True);a.setChecked(getattr(device,'file_view_mode','Details View')==label)
+                    a=sub.addAction('Device '+str(i));a.setCheckable(True);a.setChecked((('Small Icons' if device.kubernetes_panel.compact else 'Large Icons') if device.pages.currentIndex()==9 else getattr(device,'file_view_mode','Details View'))==label)
                     a.triggered.connect(lambda checked=False,d=device,n=label:d.apply_file_view(n))
             else:
-                a=menu.addAction(ico,label);a.setCheckable(True);a.setChecked(getattr(self,'file_view_mode','Details View')==label);a.triggered.connect(lambda checked=False,n=label:self.apply_file_view(n))
+                a=menu.addAction(ico,label);a.setCheckable(True);a.setChecked((('Small Icons' if self.kubernetes_panel.compact else 'Large Icons') if self.pages.currentIndex()==9 else getattr(self,'file_view_mode','Details View'))==label);a.triggered.connect(lambda checked=False,n=label:self.apply_file_view(n))
         menu.addSeparator()
         for label in ('Toggle Dark / Light Mode','Fullscreen'):
             a=menu.addAction(label,lambda checked=False,n=label:self.menu_action(n))
             if label=='Fullscreen':a.setShortcut('F11')
 
     def apply_file_view(self,mode):
+        if mode in ('Large Icons','Small Icons'):
+            self.preferences.setValue('kubernetes/layout', 'Compact' if mode=='Small Icons' else 'Standard')
+            self.kubernetes_panel.set_compact(mode=='Small Icons')
+            if self.pages.currentIndex()==9:return
         self.file_view_mode=mode
         self.set_file_icon_size(mode=='Large Icons')
         for col in range(1,self.file_table.columnCount()):self.file_table.setColumnHidden(col,mode=='List View')
@@ -2448,8 +2473,8 @@ class Manager(QMainWindow):
         elif name=='Toggle Dark / Light Mode':self.set_dark(not self.dark)
         elif name=='Fullscreen':self.showNormal() if self.isFullScreen() else self.showFullScreen()
         elif name=='Refresh':self.refresh_remote()
-        elif name=='Large Icons':self.set_file_icon_size(True)
-        elif name=='Small Icons':self.set_file_icon_size(False)
+        elif name=='Large Icons':self.apply_file_view(name)
+        elif name=='Small Icons':self.apply_file_view(name)
         elif name=='Upload Files…':self.choose_file_device('upload_file')
         elif name=='Download Files…':self.download_selected_devices()
         elif name=='New Folder':self.choose_file_device('new_folder')
@@ -2464,24 +2489,29 @@ class Manager(QMainWindow):
         elif name=='Deploy New Server…':self.open_deploy()
         elif name=='Remote Desktop':self.toolbar_action(name)
         elif name=='Connection Settings':self.begin_connection_attempt()
+        elif name=='Network Management':
+            self.change_page(8);self.settings_navigation.setCurrentRow(2)
+        elif name=='Welcome Screen':
+            from .onboarding import welcome
+            welcome(self)
+        elif name=='Run Setup Wizard':
+            from .onboarding import rerun
+            rerun(self)
         elif name=='Getting Started':show_help(self,'Getting Started')
         elif name=='User Guide':show_help(self,'Getting Started')
         elif name=='Keyboard Shortcuts':show_help(self,'Keyboard Shortcuts')
         elif name=='Server Status':self.change_page(0);self.update_storage()
         elif name=='Server Logs':
-            from .administration import show_admin
-            show_admin(self, True)
+            self.change_page(8);self.settings_navigation.setCurrentRow(self.admin_settings_row);self.admin_panel.choice.setCurrentText("SSH logs")
         elif name=='Backup Manager':self.change_page(7)
-        elif name=='Administration Settings':
-            from .administration import show_admin
-            show_admin(self)
         elif name=='Docker':self.change_page(6)
+        elif name=='Kubernetes':self.change_page(9)
         elif name=='User Management':self.change_page(4)
         elif name=='Transfer Activity':self.change_page(3)
         elif name=='Generate Diagnostic Report':
             from .diagnostics import show_diagnostics
             show_diagnostics(self)
-        elif name=='About SFTP Manager':QMessageBox.about(self,'About SFTP Manager','Secure File Transfer Protocol (SFTP) Manager\nSFTP Manager v1.0.2\nBuild 1.0.2\nIT610 Project - Jonathan Lachman - 2026.')
+        elif name=='About SFTP Manager':QMessageBox.about(self,'About SFTP Manager','Secure File Transfer Protocol (SFTP) Manager\nSFTP Manager v1.0.5\nBuild 1.0.5\nIT610 Project - Jonathan Lachman - 2026.')
         else:self.demo_action(name)
 
     def open_deploy(self):
@@ -2517,6 +2547,8 @@ class Manager(QMainWindow):
         dialog.exec()
 
     def sidebar_refresh(self):
+        if self.pages.currentIndex()==9:
+            self.kubernetes_panel.load();return
         if self.pages.currentIndex()==6:
             self.docker_action('refresh')
         self.docker_poll_stats()
@@ -2705,9 +2737,12 @@ class Manager(QMainWindow):
         for button in self.top_tools+[self.console2_button]:
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon if self.width()<(1500 if dual else 1280) else Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
             button.setIconSize(QSize(28,28) if self.width()<(1500 if dual else 1280) else QSize(38,38))
+            button.setFixedHeight(72 if self.width()<(1500 if dual else 1280) else 76)
+            button.setSizePolicy(QSizePolicy.Policy.Preferred,QSizePolicy.Policy.Fixed)
         screen=self.screen().availableGeometry()
         self.setMinimumSize(min(1400,screen.width()),min(760,screen.height())) if dual else self.setMinimumSize(min(1280,screen.width()),min(925,screen.height()))
-        compact=dual and (self.width()<1920 or self.height()<1080)
+        density=self.preferences.value('interface_density','Automatic')
+        compact=density=='Compact' or (density=='Automatic' and (self.width()<(1920 if dual else 1280) or self.height()<(1080 if dual else 900)))
         for manager in (self,self.secondary):
             if not manager:continue
             if getattr(manager,'dashboard_compact',None)==compact:continue
@@ -3016,6 +3051,7 @@ class Manager(QMainWindow):
 
     def change_page(self,index):
         self.pages.setCurrentIndex(index)
+        self.refresh_label.setText("Kubernetes Auto-Refresh" if index==9 else "Docker Auto-Refresh");self.kube_interval.setVisible(index==9);self.docker_interval.setVisible(index!=9)
         if index in (4,7):
             page=self.pages.widget(index)
             if hasattr(page,"refresh_devices"):page.refresh_devices()
@@ -3094,6 +3130,17 @@ class Manager(QMainWindow):
         QCheckBox {padding:8px;}
         """ % (bg,text,surface,border,hover,surface,text,border,select,panel,border,panel,border,entry,border,text,'#c7a3ff' if self.dark else '#380083',surface,text,border,hover,border,select,entry,text,border,surface,text,border,text,border,entry))
 
+        settings_bg = bg
+        self.setStyleSheet(self.styleSheet() + f"""
+        QWidget#settingsPage, QWidget#settingsPage QWidget#settingsContent,
+        QWidget#settingsPage QScrollArea, QWidget#settingsPage QLabel {{background-color:{settings_bg};}}
+        QWidget#settingsPage QLabel#banner, QWidget#settingsPage QLabel#sectionTitle {{background:#380083;color:white;border:2px outset #a78be0;padding:4px;}}
+        QListWidget#settingsNavigation {{background:{settings_bg};border:0;outline:0;}}
+        QListWidget#settingsNavigation::item {{background:{surface};color:{text};border:2px outset {border};padding:4px;min-height:24px;}}
+        QListWidget#settingsNavigation::item:hover {{background:{hover};}}
+        QListWidget#settingsNavigation::item:selected {{background:#6330ae;color:white;border:2px inset #c8a5ff;}}
+        """)
+
         # Light mode: use a softer blue for Docker's alternating rows.
         # Dark mode retains the original navy-blue appearance.
         alternate_row_color = '#001b60' if self.dark else '#7398d0'
@@ -3114,6 +3161,33 @@ class Manager(QMainWindow):
         QFrame#card QLabel {{background-color: {card_bg};}}
         ''')
 
+        # These non-modal dialogs inherit the manager stylesheet, including
+        # changes made while they are open. Keep logs and progress readable in
+        # both palettes rather than relying on the native desktop theme.
+        self.setStyleSheet(self.styleSheet() + f'''
+        QDialog#kubeSetup, QDialog#kubeCatalog {{background:{bg};color:{text};}}
+        QDialog#kubeSetup QPlainTextEdit, QDialog#kubeCatalog QPlainTextEdit {{
+            background:{entry};color:{text};border:2px inset {border};
+            selection-background-color:#6330ae;selection-color:white;
+        }}
+        QDialog#kubeSetup QComboBox, QDialog#kubeCatalog QComboBox {{
+            background:{surface};color:{text};border:2px outset {border};padding:4px;
+        }}
+        QDialog#kubeCatalog QTabWidget::pane {{background:{panel};border:2px inset {border};}}
+        QDialog#kubeCatalog QTabBar::tab {{background:{surface};color:{text};border:1px solid {border};padding:6px;}}
+        QDialog#kubeCatalog QTabBar::tab:selected {{background:{select};color:white;}}
+        QDialog#kubeSetup QComboBox QAbstractItemView, QDialog#kubeCatalog QComboBox QAbstractItemView {{
+            background:{entry};color:{text};selection-background-color:#6330ae;selection-color:white;
+        }}
+        QDialog#kubeSetup QProgressBar {{
+            background:{entry};color:{text};border:2px inset {border};text-align:center;
+        }}
+        QDialog#kubeSetup QProgressBar::chunk {{background:{'#8061ba' if self.dark else '#bca1e4'};}}
+        QDialog#kubeSetup QPushButton:disabled, QDialog#kubeCatalog QPushButton:disabled {{
+            color:{'#a697bc' if self.dark else '#777482'};border:2px outset {border};
+        }}
+        ''')
+
         if not self.dark:
             self.setStyleSheet(self.styleSheet() + """
             QTreeWidget#savedServerGrid { alternate-background-color: #CCE8FF; }
@@ -3122,31 +3196,102 @@ class Manager(QMainWindow):
             """)
 
     def closeEvent(self,event):
-        if any(m and getattr(m,'optical_dialog',None) and m.optical_dialog.worker and m.optical_dialog.worker.isRunning() for m in (self,self.secondary)):
-            QMessageBox.warning(self,'Optical import active','Cancel or finish the optical media operation before closing.'); event.ignore(); return
-        if hasattr(self,'backup_manager') and self.backup_manager.job and self.backup_manager.job.isRunning():
-            QMessageBox.warning(self,'Backup active','Wait for the backup or restore to finish.'); event.ignore(); return
-        if getattr(self,'detached_device',None):self.detached_device.close()
-        if any(m and m.host_monitor.worker and m.host_monitor.worker.isRunning() for m in (self,self.secondary)):
-            event.ignore(); QTimer.singleShot(300,self.close); return
-        if self.relay.worker and self.relay.worker.isRunning():
-            QMessageBox.warning(self,'Transfer active','Wait for server transfer to finish.'); event.ignore(); return
-        if self.secondary and self.secondary.ssh:
-            self.secondary.disconnect_demo()
-            if self.secondary.ssh:event.ignore(); return
-            self.restore_single()
-        if self.docker_worker and self.docker_worker.isRunning():
-            QMessageBox.information(self,'Docker operation active','Wait for Docker operation to finish.'); event.ignore(); return
-        if self.server_manager.worker and self.server_manager.worker.isRunning():
-            QMessageBox.information(self,"Server check active","Wait for the saved-server check to finish."); event.ignore(); return
-        if self.transfer_worker and self.transfer_worker.isRunning():
-            QMessageBox.warning(self,'Transfer active','Wait for the transfer to finish before closing.')
+        if getattr(self,'_exit_complete',False):
+            event.accept();return
+        if getattr(self,'_exit_prompt_open',False):
+            event.ignore();return
+        managers=(self,self.secondary)
+        blocker=exit_blocker(managers)
+        if blocker:
+            event.ignore();QMessageBox.warning(self,*blocker);return
+        devices=connected_devices(self)
+        prompt=exit_prompt(devices)
+        if prompt:
+            title,body,button_text=prompt
+            authorized={id(m):m.ssh for m in devices}
+            self._exit_prompt_open=True
+            try:
+                box=QMessageBox(self)
+                box.setWindowTitle(title)
+                box.setIcon(QMessageBox.Icon.Question)
+                box.setTextFormat(Qt.TextFormat.PlainText)
+                box.setText(body)
+                action=box.addButton(button_text.replace("&","&&"),QMessageBox.ButtonRole.AcceptRole)
+                cancel=box.addButton(QMessageBox.StandardButton.Cancel)
+                box.setDefaultButton(cancel);box.setEscapeButton(cancel)
+                box.exec()
+                confirmed=box.clickedButton() is action
+            finally:
+                self._exit_prompt_open=False
+            if not confirmed:
+                event.ignore();return
+            # A connection or job can change while the confirmation is open.
+            if any(id(m) not in authorized or authorized[id(m)] is not m.ssh for m in connected_devices(self)):
+                event.ignore();QMessageBox.information(self,'Connections changed','The connected devices changed. Close again to confirm the new selection.');return
+            blocker=exit_blocker(managers)
+            if blocker:
+                event.ignore();QMessageBox.warning(self,*blocker);return
+        else:
+            authorized={}
+        # Stop automatic polling only after confirmation (or if there are no
+        # live devices). Let in-flight host samples finish without another
+        # prompt or a second press of the window close button.
+        stopped=[]
+        for m in managers:
+            if not m:continue
+            for timer in (m.host_monitor.timer,m.active_monitor,m.server_manager.timer,
+                          m.docker_poll,m.docker_log_timer,m.kubernetes_panel.timer,
+                          m.kubernetes_panel.device_timer):
+                if timer.isActive():timer.stop();stopped.append(timer)
+        if any(m and running(m.host_monitor.worker) for m in managers):
             event.ignore()
+            self._exit_prompt_open=True
+            self.status.setText('Finishing the current host monitor sample before exiting…')
+            self.setEnabled(False)
+            def finish_when_idle():
+                if any(m and running(m.host_monitor.worker) for m in managers):
+                    QTimer.singleShot(150,finish_when_idle);return
+                self.setEnabled(True);self._exit_prompt_open=False
+                blocker=exit_blocker(managers)
+                if blocker or any(id(m) not in authorized or authorized[id(m)] is not m.ssh for m in connected_devices(self)):
+                    for timer in stopped:timer.start()
+                    QMessageBox.warning(self,*(blocker or ('Connections changed','Close again to confirm the new selection.')));return
+                if self._disconnect_for_exit(managers):
+                    self._exit_complete=True;self.close()
+                else:
+                    for timer in stopped:timer.start()
+            QTimer.singleShot(150,finish_when_idle)
             return
-        if any(getattr(w,"busy",lambda:False)() for w in list(getattr(self,"_utility_windows",{}).values())+[getattr(self,"_admin_window",None)]):
-            QMessageBox.warning(self,"Operation active","Wait for utility operations to finish before closing."); event.ignore(); return
-        self.disconnect_demo()
-        event.accept()
+        if self._disconnect_for_exit(managers):
+            self._exit_complete=True
+            event.accept()
+        else:
+            for timer in stopped:timer.start()
+            event.ignore()
+
+    def _disconnect_for_exit(self,managers):
+        # Dock only after the administrator has confirmed; Cancel leaves the
+        # layout and both connections untouched. Do not restore_single here:
+        # it starts new background Docker work during shutdown.
+        if getattr(self,'detached_device',None):self.detached_device.close()
+        try:
+            for m in reversed(managers):
+                if m and (m.ssh or m.sftp):
+                    m.disconnect_demo()
+                    if m.ssh or m.sftp:
+                        if self.dual_widgets and self.secondary and not self.secondary.ssh:self.restore_single()
+                        return False
+            for m in managers:
+                if not m:continue
+                panel=getattr(m,'kubernetes_panel',None)
+                if panel and panel.catalog:panel.catalog.close()
+                for dialog in list(getattr(m,'_kube_installers',{}).values()):dialog.close()
+                for window in list(getattr(m,'_utility_windows',{}).values()):window.close()
+            return True
+        except Exception as exc:
+            if self.dual_widgets and self.secondary and not self.secondary.ssh:self.restore_single()
+            QMessageBox.warning(self,'Unable to disconnect','SFTP Manager remains open. '+str(exc))
+            return False
 
     def demo_action(self,name):
         QMessageBox.information(self,'Feature not available',f'{name} is not implemented in v0.9.0.')
@@ -3162,7 +3307,15 @@ def main():
     app.setWindowIcon(QIcon(str(ASSETS / 'app.ico')))
     app.setApplicationName('SFTP Manager')
     app.setStyle('Fusion')
+    from .onboarding import preferences, needs_setup, Setup, apply_workspace, welcome
+    pref=preferences()
+    first=needs_setup(pref) or '--setup-wizard' in sys.argv
+    if first:
+        if not Setup(pref).exec():return
+    elif not pref.contains('onboarding/completed'):
+        pref.setValue('onboarding/completed',True)
     window=Manager()
+    apply_workspace(window)
     window.change_page({'Dashboard':0,'Server Manager':1,'My Files':2}.get(window.preferences.value('startup_page','Dashboard'),0))
     mode=window.preferences.value('startup_mode','Maximized')
     if mode=='Fullscreen':window.showFullScreen()
@@ -3170,4 +3323,5 @@ def main():
     else:window.showMaximized()
     QTimer.singleShot(0, window._refresh_docker_layout)
     QTimer.singleShot(150, window._refresh_docker_layout)
+    if not first and pref.value('onboarding/show_welcome',False,type=bool):QTimer.singleShot(0,lambda:welcome(window))
     sys.exit(app.exec())

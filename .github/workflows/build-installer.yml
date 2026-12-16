@@ -77,7 +77,7 @@ jobs:
           & $iscc installer/setup.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $target = Join-Path $env:RUNNER_TEMP 'SFTPInstallTest'
-          $p = Start-Process 'release/SFTP_Manager_v1.0.3_Windows_x64_Setup.exe' -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$target`"" -Wait -PassThru
+          $p = Start-Process 'release/SFTP_Manager_v1.0.5_Windows_x64_Setup.exe' -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$target`"" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw 'Installation failed' }
           $p = Start-Process "$target/SFTP Manager.exe" -ArgumentList '--packaging-smoke-test' -PassThru
           if (!$p.WaitForExit(60000)) { $p.Kill(); throw 'Installed startup timed out' }
@@ -85,7 +85,7 @@ jobs:
           $p = Start-Process "$target/unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw 'Uninstallation failed' }
           if (Test-Path "$target/SFTP Manager.exe") { throw 'Uninstallation left executable' }
-          Compress-Archive -Path 'dist/SFTP Manager' -DestinationPath 'release/SFTP_Manager_v1.0.3_Windows_x64_Portable.zip'
+          Compress-Archive -Path 'dist/SFTP Manager' -DestinationPath 'release/SFTP_Manager_v1.0.5_Windows_x64_Portable.zip'
       - name: macOS package and smoke tests
         if: runner.os == 'macOS'
         run: |
@@ -113,6 +113,6 @@ jobs:
           (root/'SHA256SUMS.txt').write_text(''.join(f'{hashlib.file_digest(p.open("rb"), "sha256").hexdigest()}  {p.name}\n' for p in files))
       - uses: actions/upload-artifact@v4
         with:
-          name: SFTP-Manager-${{ matrix.label }}-v1.0.3
+          name: SFTP-Manager-${{ matrix.label }}-v1.0.5
           path: release/
           if-no-files-found: error
