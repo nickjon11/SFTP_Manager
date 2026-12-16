@@ -62,8 +62,8 @@ begin
     Prompt := 'SFTP Manager v' + OldVersion + ' is installed. Upgrade to v{#AppVersion}?';
   if not WizardSilent then
     Result := MsgBox(Prompt + #13#10#13#10 +
-      'Setup will replace application files and keep saved servers, preferences and history for each Windows account.' +
-      #13#10#13#10 + 'Choose No to leave the current installation unchanged.',
+      'Setup will replace application files and keep saved servers, preferences and history for each Windows account.' + #13#10#13#10 +
+      'Choose No to leave the current installation unchanged.',
       mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
 end;
 
