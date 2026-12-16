@@ -2511,7 +2511,7 @@ class Manager(QMainWindow):
         elif name=='Generate Diagnostic Report':
             from .diagnostics import show_diagnostics
             show_diagnostics(self)
-        elif name=='About SFTP Manager':QMessageBox.about(self,'About SFTP Manager','Secure File Transfer Protocol (SFTP) Manager\nSFTP Manager v1.0.5\nBuild 1.0.5\nIT610 Project - Jonathan Lachman - 2026.')
+        elif name=='About SFTP Manager':QMessageBox.about(self,'About SFTP Manager',f'Secure File Transfer Protocol (SFTP) Manager\nSFTP Manager v{APP_VERSION}\nBuild {APP_VERSION}\nIT610 Project - Jonathan Lachman - 2026.')
         else:self.demo_action(name)
 
     def open_deploy(self):
@@ -3307,13 +3307,15 @@ def main():
     app.setWindowIcon(QIcon(str(ASSETS / 'app.ico')))
     app.setApplicationName('SFTP Manager')
     app.setStyle('Fusion')
-    from .onboarding import preferences, needs_setup, Setup, apply_workspace, welcome
+    from .onboarding import preferences, Setup, apply_workspace, welcome
+    from .startup import needs_setup, show_welcome, adopt_settings
     pref=preferences()
     first=needs_setup(pref) or '--setup-wizard' in sys.argv
     if first:
         if not Setup(pref).exec():return
-    elif not pref.contains('onboarding/completed'):
-        pref.setValue('onboarding/completed',True)
+    adopt_settings(pref)
+    if pref.status() != QSettings.Status.NoError:
+        QMessageBox.warning(None,'Preferences unavailable','Saved preferences could not be synchronized. Check your account permissions.')
     window=Manager()
     apply_workspace(window)
     window.change_page({'Dashboard':0,'Server Manager':1,'My Files':2}.get(window.preferences.value('startup_page','Dashboard'),0))
@@ -3323,5 +3325,5 @@ def main():
     else:window.showMaximized()
     QTimer.singleShot(0, window._refresh_docker_layout)
     QTimer.singleShot(150, window._refresh_docker_layout)
-    if not first and pref.value('onboarding/show_welcome',False,type=bool):QTimer.singleShot(0,lambda:welcome(window))
+    if not first and show_welcome(pref):QTimer.singleShot(0,lambda:welcome(window))
     sys.exit(app.exec())

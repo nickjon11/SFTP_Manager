@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-version=1.0.3
+version=$(python3 packaging/release_version.py)
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
 mkdir -p "$root/DEBIAN" "$root/opt/sftp-manager" "$root/usr/bin" "$root/usr/share/applications" release

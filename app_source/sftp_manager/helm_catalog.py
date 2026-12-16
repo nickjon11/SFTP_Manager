@@ -1,12 +1,13 @@
 """Artifact Hub public catalog and Helm command helpers."""
 import json
+from .version import APP_VERSION
 from urllib.request import urlopen, Request
 from urllib.parse import urlencode, quote
 
 def api(path, params=None):
     url='https://artifacthub.io/api/v1/'+path
     if params: url+='?'+urlencode(params)
-    with urlopen(Request(url,headers={'Accept':'application/json','User-Agent':'SFTP-Manager/1.0.5'}),timeout=12) as response:
+    with urlopen(Request(url,headers={'Accept':'application/json','User-Agent':'SFTP-Manager/'+APP_VERSION}),timeout=12) as response:
         raw=response.read(4*1024*1024+1)
     if len(raw)>4*1024*1024: raise ValueError('Catalog response too large')
     return json.loads(raw)

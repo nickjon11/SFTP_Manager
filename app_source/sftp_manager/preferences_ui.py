@@ -34,6 +34,7 @@ def build_settings(m,layout):
     def end(l):l.addStretch()
     l=page('General','Startup preferences apply on the next launch.')
     b=QPushButton('Run Setup Wizard');b.clicked.connect(lambda:__import__('sftp_manager.onboarding',fromlist=['rerun']).rerun(m));l.addWidget(b)
+    check(l,'onboarding/show_welcome','Show compact Welcome Screen at startup',True)
     combo(l,'startup_mode','Startup window mode',['Maximized','Normal','Fullscreen'],'Maximized')
     combo(l,'startup_page','Default startup page',['Dashboard','Server Manager','My Files'],'Dashboard');check(l,'remote_desktop/hide_warning','Hide experimental Remote Desktop warning',False);end(l)
     l=page('Connections','Saved host, port and username are reused. Passwords are never saved.')

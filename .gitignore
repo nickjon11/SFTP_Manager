@@ -9,6 +9,7 @@ __pycache__/
 build/
 dist/
 *.spec
+installer/version.iss
 
 # Local files and credentials
 *.log

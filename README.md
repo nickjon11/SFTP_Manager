@@ -1,4 +1,8 @@
-# SFTP Manager v1.0.5
+# SFTP Manager v1.0.5.1
+
+Windows Setup detects the previous installation in the selected installation scope. Use the same Windows account and scope to retain your settings. Cancel leaves the existing installation in place. Portable and source builds reuse the current account’s settings without an installer.
+
+On first launch, Finish or Skip completes personalization. The compact Welcome Screen opens on later launches unless disabled under Settings → General. Older profiles marked complete without a saved wizard profile are offered setup once. Help → Run Setup Wizard reopens it manually.
 
 Secure file transfer and remote administration. IT610 Project — Jonathan Lachman — 2026.
 

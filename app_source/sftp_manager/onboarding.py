@@ -9,15 +9,15 @@ MODULES={'Activity':5,'Transfers':3,'Backups':7,'Docker':6,'Kubernetes':9}
 def preferences():
     return QSettings('IT610','SFTP Manager')
 
-def needs_setup(p):
-    return not p.contains('onboarding/completed') and not p.allKeys()
+from .version import APP_VERSION
+from .startup import finish_setup, show_welcome, WELCOME
 
 class Setup(QDialog):
     def __init__(self,p,parent=None):
         super().__init__(parent);self.p=p;self.setWindowTitle('SFTP Manager — First-Time Setup');self.resize(760,510)
         self.setWindowFlag(Qt.WindowType.WindowContextHelpButtonHint,False)
         outer=QVBoxLayout(self);body=QHBoxLayout();outer.addLayout(body,1)
-        side=QVBoxLayout();body.addLayout(side);logo=QLabel();logo.setPixmap(QPixmap(str(Path(__file__).parent/'assets'/'computer.png')).scaled(80,80,Qt.AspectRatioMode.KeepAspectRatio));side.addWidget(logo);side.addWidget(QLabel('SFTP Manager\nVersion 1.0.5'))
+        side=QVBoxLayout();body.addLayout(side);logo=QLabel();logo.setPixmap(QPixmap(str(Path(__file__).parent/'assets'/'computer.png')).scaled(80,80,Qt.AspectRatioMode.KeepAspectRatio));side.addWidget(logo);side.addWidget(QLabel(f'SFTP Manager\nVersion {APP_VERSION}'))
         self.completed=set();self.nav=QListWidget();self.nav.setFixedWidth(155);self.nav.addItems(['Welcome','Appearance','Usage profile','Features','Preferences','Finish']);self.nav.setFocusPolicy(Qt.FocusPolicy.NoFocus);self.nav.setSelectionMode(QListWidget.SelectionMode.SingleSelection);self.nav.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents);side.addWidget(self.nav,1)
         self.stack=QStackedWidget();body.addWidget(self.stack,1)
         def page(title,description):
@@ -28,7 +28,7 @@ class Setup(QDialog):
         for name,asset in [('Secure File Transfers','folder'),('Server Administration','server'),('Docker Management','docker_hub'),('Kubernetes Management','kubernetes')]:
             r=QHBoxLayout();i=QLabel();i.setPixmap(QPixmap(str(Path(__file__).parent/'assets'/(asset+'.png'))).scaled(32,32,Qt.AspectRatioMode.KeepAspectRatio));r.addWidget(i);r.addWidget(QLabel(name),1);l.addLayout(r)
         l.addStretch()
-        l=page('Personalize your workspace','Choose your appearance and interface density.');self.theme=combo(l,'Appearance',['Dark','Light','System'],str(p.value('onboarding/theme','Dark' if p.value('dark_mode',True,type=bool) else 'Light')));self.scale=combo(l,'Interface scaling',['Automatic','Standard','Compact'],str(p.value('interface_density','Automatic')));l.addStretch();self.theme.currentTextChanged.connect(self.style_preview)
+        l=page('Personalize your workspace','Choose your appearance and interface density.');self.theme=combo(l,'Appearance',['Dark','Light','System'],'System' if p.value('onboarding/theme','')=='System' else ('Dark' if p.value('dark_mode',not p.contains('onboarding/completed'),type=bool) else 'Light'));self.scale=combo(l,'Interface scaling',['Automatic','Standard','Compact'],str(p.value('interface_density','Automatic')));l.addStretch();self.theme.currentTextChanged.connect(self.style_preview)
         l=page('Choose your usage profile','Profiles suggest visible sidebar shortcuts. All tools remain available through menus or Settings.');self.profile=combo(l,'Profile',['Everything','File Management','Container Developer','System Administrator'],str(p.value('onboarding/profile','Everything')));l.addStretch()
         l=page('Customize your features','Choose optional sidebar shortcuts. This is not an access-control setting.');self.checks={}
         for name in ('Dashboard','My Files','Servers','Settings'):
@@ -37,7 +37,7 @@ class Setup(QDialog):
         for name in MODULES:
             c=QCheckBox(name);c.setChecked(p.value('onboarding/show_'+name,True,type=bool));l.addWidget(c);self.checks[name]=c
         l.addStretch();self.profile.currentTextChanged.connect(self.profile_changed)
-        l=page('Startup preferences','SSH host verification remains enabled. Passwords are never saved.');self.startup=QCheckBox('Show Welcome Screen on startup');self.startup.setChecked(p.value('onboarding/show_welcome',False,type=bool));l.addWidget(self.startup);self.monitor=QCheckBox('Show local performance monitor');self.monitor.setChecked(p.value('show_local_performance',True,type=bool));l.addWidget(self.monitor);l.addStretch()
+        l=page('Startup preferences','SSH host verification remains enabled. Passwords are never saved.');self.startup=QCheckBox('Show Welcome Screen on startup');self.startup.setChecked(show_welcome(p));l.addWidget(self.startup);self.monitor=QCheckBox('Show local performance monitor');self.monitor.setChecked(p.value('show_local_performance',True,type=bool));l.addWidget(self.monitor);l.addStretch()
         l=page('Ready to get started','Review your choices and click Finish.');self.summary=QLabel();self.summary.setWordWrap(True);l.addWidget(self.summary);l.addStretch()
         row=QHBoxLayout();outer.addLayout(row);self.progress=QLabel();row.addWidget(self.progress);row.addStretch();skip=QPushButton('Skip');skip.clicked.connect(self.skip);row.addWidget(skip);self.back=QPushButton('Back');self.back.clicked.connect(lambda:self.go(self.stack.currentIndex()-1));row.addWidget(self.back);self.next=QPushButton('Next');self.next.clicked.connect(self.advance);row.addWidget(self.next);self.go(0);self.style_preview()
     def style_preview(self,*_):
@@ -55,9 +55,16 @@ class Setup(QDialog):
         if self.stack.currentIndex()!=5:self.go(self.stack.currentIndex()+1);return
         p=self.p;theme=self.theme.currentText();p.setValue('onboarding/theme',theme);p.setValue('dark_mode',theme=='Dark' or (theme=='System' and QApplication.palette().color(QPalette.ColorRole.Window).lightness()<128));p.setValue('interface_density',self.scale.currentText());p.setValue('onboarding/profile',self.profile.currentText());p.setValue('onboarding/show_welcome',self.startup.isChecked());p.setValue('show_local_performance',self.monitor.isChecked())
         for name,c in self.checks.items():p.setValue('onboarding/show_'+name,c.isChecked())
-        self.skip()
+        self.save_completion(False)
     def skip(self):
-        self.p.setValue('onboarding/completed',True);self.p.sync();self.accept()
+        self.save_completion(True)
+    def save_completion(self, skipped):
+        finish_setup(self.p, skipped)
+        if self.p.status() != QSettings.Status.NoError:
+            from PySide6.QtWidgets import QMessageBox
+            QMessageBox.warning(self, 'Preferences unavailable', 'Could not save setup. Check write access to your user settings.')
+            return
+        self.accept()
 
 def apply_workspace(m):
     m.nav_buttons[4].hide()
@@ -70,12 +77,23 @@ def apply_workspace(m):
     m.update_dual_layout()
 
 def welcome(m):
-    d=QDialog(m);d.setWindowTitle('Welcome to SFTP Manager');l=QVBoxLayout(d);l.addWidget(QLabel('Welcome back to SFTP Manager v1.0.5'))
+    d=QDialog(m);d.setWindowTitle('Welcome to SFTP Manager');l=QVBoxLayout(d);l.addWidget(QLabel(f'Welcome back to SFTP Manager v{APP_VERSION}'))
     for label,action in [('Connect to a Server',m.begin_connection_attempt),('Deploy New Server',m.open_deploy),('Docker Manager',lambda:m.change_page(6)),('Kubernetes Manager',lambda:m.change_page(9)),('Getting Started',lambda:m.menu_action('Getting Started')),('Continue to Manager',lambda:None)]:
         b=QPushButton(label);b.clicked.connect(lambda checked=False,a=action:(d.accept(),a()));l.addWidget(b)
-    c=QCheckBox('Show at startup');c.setChecked(m.preferences.value('onboarding/show_welcome',False,type=bool));c.toggled.connect(lambda v:m.preferences.setValue('onboarding/show_welcome',v));l.addWidget(c);d.exec()
+    c=QCheckBox('Show at startup');c.setChecked(show_welcome(m.preferences));c.toggled.connect(lambda v:set_welcome(m,v));l.addWidget(c);d.exec()
+
+def set_welcome(m, value):
+    m.preferences.setValue(WELCOME, value)
+    m.preferences.sync()
+    for manager in (m, m.secondary):
+        if manager and WELCOME in manager.setting_controls:
+            control = manager.setting_controls[WELCOME][0]
+            old = control.blockSignals(True)
+            control.setChecked(value)
+            control.blockSignals(old)
 
 def rerun(m):
     if Setup(m.preferences,m).exec():
+        set_welcome(m, show_welcome(m.preferences))
         m.set_dark(m.preferences.value('dark_mode',m.dark,type=bool));apply_workspace(m)
         if m.secondary:apply_workspace(m.secondary)
