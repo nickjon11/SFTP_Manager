@@ -17,16 +17,9 @@ The project has two separate components: a Python desktop SFTP client on Windows
 7. **Verify on Debian:** Run `ls -la ~/docker-sftp-data` and `docker exec sftp-server ls -la /home/sftpuser/uploads`. Open the uploaded file to show its contents.
 8. **Optional:** Download the file back to Windows. Demonstrate Docker management separately by selecting Remote Docker (SSH) and connecting to the Debian SSH server, or Local Docker Desktop to manage Windows containers.
 
-## What to submit
-
-- GitHub repository with the Python source, Dockerfile, README, and demonstration guide
-- GitHub Release ZIP containing the compiled Windows application folder
-- Screenshots of the Docker build, `docker ps`, client connection, and successful file transfer
-- Optional short screen recording showing the transfer end-to-end
-
 ## Suggested explanation
 
-“I built a Windows SFTP client in Python using PySide6 for the interface and Paramiko for encrypted file transfers. I also created a Dockerfile on Debian 13 that installs OpenSSH and runs an SFTP-only account inside a container. Docker and VirtualBox port forwarding make that server accessible to the Windows client. I can upload a file through my own application and verify that it appears in the container and in Debian's persistent storage.”
+I built a Windows SFTP client in Python using PySide6 for the interface and Paramiko for encrypted file transfers. I also created a Dockerfile on Debian 13 that installs OpenSSH and runs an SFTP-only account inside a container. Docker and VirtualBox port forwarding make that server accessible to the Windows client. I can upload a file through my own application and verify that it appears in the container and in Debian's persistent storage.
 
 ## Troubleshooting
 
@@ -37,4 +30,4 @@ The project has two separate components: a Python desktop SFTP client on Windows
 
 ## Console appearance test
 
-Connect to your Raspberry Pi, open Console, and try each theme and font size. Run `hostname`, `free -h`, and `ls --color=always`. Close and reopen Console to confirm preferences are saved. Full-screen programs are not supported.
+Connect to your Raspberry Pi/Virtual Machine, open Console, and try each theme and font size. Run `hostname`, `free -h`, and `ls --color=always`. Close and reopen Console to confirm preferences are saved. Full-screen programs are not supported.
