@@ -60,7 +60,7 @@ Use Python 3.13 with virtual environment support and a graphical desktop. The la
 
 Choose **Connect to a Server** and use SFTP with host `127.0.0.1`, port `2223` and user `sftpuser`. Verify the fingerprint and open **My Files → uploads**. The lab account is restricted to SFTP. Use a separate authorized host SSH account for the console, Docker and Kubernetes tools.
 
-## How the lab works
+## How the application works
 
 [Docker Compose](compose.yaml) starts two services. The desktop client connects over SSH using Paramiko.
 
