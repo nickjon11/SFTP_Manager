@@ -1,0 +1,42 @@
+services:
+  sftp:
+    build: ./docker-sftp-server
+    ports:
+      - "127.0.0.1:${SFTP_PORT:-2223}:22"
+    volumes:
+      - uploads:/srv/sftp/home/sftpuser/uploads
+      - host_keys:/var/lib/sftp-keys
+    # The remote path stays /home/sftpuser/uploads inside the restricted root.
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        install -d -m 0700 -o sftpuser -g sftpuser /srv/sftp/home/sftpuser/uploads
+        if [ ! -s /var/lib/sftp-keys/host ]; then
+          ssh-keygen -q -t ed25519 -N '' -f /var/lib/sftp-keys/host
+        fi
+        exec /usr/sbin/sshd -D -e -h /var/lib/sftp-keys/host -o ChrootDirectory=/srv/sftp
+    healthcheck:
+      test: ["CMD", "ssh-keyscan", "-T", "2", "-t", "ed25519", "127.0.0.1"]
+      interval: 10s
+      timeout: 4s
+      retries: 6
+      start_period: 5s
+
+  backup:
+    build: ./docker-backup
+    depends_on:
+      sftp:
+        condition: service_healthy
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - uploads:/uploads:ro
+      - archives:/backups
+
+volumes:
+  uploads:
+  host_keys:
+  archives:

@@ -1,4 +1,4 @@
-# SFTP Manager v0.9.9.3 — Hotfix #3
+# SFTP Manager desktop guide
 
 A retro-style desktop client for secure file transfers, remote Linux administration and Docker management. Built with Python, PySide6 and Paramiko for the IT610 project.
 
@@ -10,6 +10,10 @@ A retro-style desktop client for secure file transfers, remote Linux administrat
 - Docker management for local and remote engines, public Docker Hub browsing and image pulls.
 - Remote SSH console with custom wallpapers, Light and Dark themes and integrated Help.
 - Read-only Linux systemd service monitoring for firewall, web, database and custom services.
+- Kubernetes resource monitoring and experimental K3s and Helm setup on supported hosts.
+- Dual-device file transfers, local backups, media previews and a host performance monitor.
+
+For a reproducible server with its own backup service, follow the [Compose quick start](../README.md#run-the-file-server). The desktop **Deploy New Server** option is a separate single-container workflow.
 
 ## Compatibility
 
@@ -39,6 +43,12 @@ py -3.13 -m venv .venv
 
 To compile on Windows, run `build_windows.bat`; keep the entire output folder together.
 
+## First launch and upgrades
+
+On the first launch, choose **Finish** or **Skip** to complete personalization for your account. On later launches the compact Welcome Screen appears unless disabled under **Settings → General**. Use **Help → Run Setup Wizard** to revisit setup. Older accounts without a saved setup choice may be prompted once.
+
+On Windows, select the previous installation scope and use the same account to retain preferences and saved servers. Cancelling an upgrade leaves the existing installation in place. Portable and source builds reuse the current account’s settings.
+
 ## Getting started
 
 Open Connect, enter the server address, port and credentials, and independently verify its SSH fingerprint. Successful connections can be saved automatically in Server Manager. Edit a profile to configure separate administrative SSH and SFTP endpoints. A typical Docker lab uses host SSH port 22 and container SFTP port 2223. Select an individual saved device to connect directly. If its endpoint changes, rediscover it and verify its identity before updating the profile.
@@ -49,26 +59,24 @@ For service monitoring, establish an administrative SSH connection to the select
 
 ## Documentation and security
 
-Open Help for instructions, troubleshooting and release history. See [DEMO.md](DEMO_GUIDE.md) for the lab demonstration and [release notes](release_history/Release_Notes_v0.9.X.md) for scope. Passwords and private keys are not exported with server profiles; notes and cached information may contain sensitive details. Docker access is highly privileged. Restrict discovery to authorized networks and never accept unexpected host keys without investigation.
+Open Help for instructions, troubleshooting and release history. See the [demo guide](DEMO_GUIDE.md) for the lab demonstration and [release notes](release_history/RELEASE_NOTES_v1.0.5.2.md) for the latest changes. Passwords and private keys are not exported with server profiles; notes and cached information may contain sensitive details. Docker access is highly privileged. Restrict discovery to authorized networks and never accept unexpected host keys without investigation.
 
 ## Known limitations
 
-Service monitoring is read-only, requires systemd and an existing authorized SSH session, and does not verify effective firewall rules. Automatic endpoint rediscovery, simultaneous independent active connections, Docker Hub login/push and full terminal emulation remain pending. This source release requires live cross-platform testing.
+Service monitoring is read-only, requires systemd and an existing authorized SSH session, and does not verify effective firewall rules. The SFTP-only lab account cannot administer the Docker host. For remote management use a separate SSH account on the host. Kubernetes setup and integrated VNC are experimental.
 
-## About
+## Experimental MP4 streaming
 
-IT610 Project — Jonathan Lachman — 2026.
-
-## Experimental MP4 streaming (v0.9.7.1)
 Connect to SFTP and double-click an MP4 or MKV in My Files, or right-click and choose Stream in Media Player. Download remains available. Playback requires Qt Multimedia and compatible codecs. No permanent video file is written by the bridge. See Help for computer setup guidance.
 
-## v0.9.8.3 preferences and dual-device controls
+## Preferences and dual-device controls
 
-Settings now uses General, Connections, Transfers, Appearance, Media Player, Docker, Security and Logging tabs. Changes save automatically; import/export contains preferences only. With two connected devices, Upload and New Folder ask for a destination, Download uses selected files from either browser, and Permissions opens the corresponding device editor. Select the remote Docker device from the Docker connection dropdown. Relay progress appears in both queues and the floating window; arrows indicate direction. Light Mode uses a light blue relay progress bar.
+Use Settings to customize the dashboard, connections, transfers, appearance, media playback, Docker, networking and security. Open the Users menu for User Management and File Permissions. Changes save automatically; import/export contains preferences only. With two connected devices, Upload and New Folder ask for a destination, Download uses selected files from either browser, and Permissions opens the corresponding device editor. Select the remote Docker device from the Docker connection dropdown. Relay progress appears in both queues and the floating window; arrows indicate direction. Light Mode uses a light blue relay progress bar.
 
 ## Trusted Host Manager
+
 Settings → Security → Trusted Host Manager manages the shared ~/.ssh/known_hosts file. Independently verify a changed server fingerprint before removing its old key. Removal affects other OpenSSH clients; reconnect and approve the verified fingerprint. No automatic replacement.
 
+## Folder transfers and compact mode
 
-### Hotfix #5
 Drag folders between connected devices to copy recursively. Existing destination names are rejected; symbolic links are not supported. Dual-device windows use a compact dashboard below 1920 × 1080 logical pixels and a target minimum of 1400 × 760, limited by available screen space. Recent Activity is scrollable and Server Manager uses gridlines.

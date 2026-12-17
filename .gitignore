@@ -22,3 +22,7 @@ docker-sftp-data/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local release packages and files exported from the Compose demo
+/release/
+/demo-export/

@@ -1,7 +1,38 @@
-# Build and publish
+# Build and test SFTP Manager
 
-Canonical package: `app_source/sftp_manager`. The unique parent avoids case collisions with legacy root folders. `main.py` and `packaging/build.py` use this location. CI uses sparse checkout and validates the source before compiling. Do not copy into the old `Source/sftp_manager` directory.
+Run commands from the root of the clone. [main.py](../main.py) starts the desktop application from [app_source/sftp_manager](../app_source/sftp_manager/). The [version module](../app_source/sftp_manager/version.py) supplies the desktop label and all native package versions.
 
-On WSL, extract this ZIP into a fresh directory, then copy into the existing clean repository with rsync (without --delete). Review `git ls-files` for legacy `SFTP_Manager/`, `sftp_manager/` and `Source/sftp_manager/` paths; remove those tracked directories after confirming no unique changes are present. Remove obsolete root documentation now consolidated under docs and old workflows after review. Stage app_source explicitly and check `git ls-files app_source/sftp_manager/app.py` before committing. Do not remove user data or untracked files. CI builds Windows EXE/ZIP, macOS PKG (two architectures), Linux DEB. Native builds and installed startup tests must pass before release. macOS signing/notarization and older OS compatibility remain unverified.
+## Check the source
 
-For v1.0.0, download the four CI artifacts only after all jobs pass. Each includes its own SHA256SUMS.txt; verify before publishing. Test installation on actual target systems. The macOS package receipt version is 1.0.0.2 to supersede RC1 (1.0.0.1); public version is 1.0.0. Do not publish unsigned packages as notarized or claim older OS support without testing.
+Use a Python 3.13 virtual environment with the packages in [requirements.txt](../requirements.txt) installed. The launchers in the [README](../README.md#run-the-desktop-client) create this environment for you. Activate it with `.\.venv\Scripts\Activate.ps1` in PowerShell or `. .venv/bin/activate` in Bash.
+
+```sh
+python packaging/release_version.py
+python -m unittest discover -s tests -v
+```
+
+For v1.0.5.2, the first command prints `1.0.5.2`. The unit suite can run without a Docker daemon. GUI tests require PySide6, and the archive worker tests use Linux utilities.
+
+## Check the full Compose deployment
+
+On a machine with a running local Docker engine, Docker Compose v2, Linux containers and Paramiko installed, run the following from the same environment.
+
+```sh
+python tests/compose_smoke.py
+```
+
+This builds a separate, randomly named test project with its own port, volumes and temporary password. It verifies the server key, signs in over SFTP, transfers a binary file, recovers the same bytes from a backup and repeats the checks after recreating the containers. The script removes its own test containers, volumes and local images when it finishes. The [manual demonstration](DEMO_GUIDE.md) uses a separate project.
+
+## Build desktop packages
+
+[GitHub Actions](../.github/workflows/build-installer.yml) runs from pushes to main and manual dispatches. The Linux job also runs the live Compose check. Native builds use [PyInstaller](../packaging/build.py) to bundle the client, assets and standalone server Dockerfile. The Compose lab runs from the repository.
+
+| Platform | Local build | Output |
+| --- | --- | --- |
+| Windows x64 | `.\build_windows.bat`, or `.\build_installer.bat` with Inno Setup 6 | Application folder under `dist` or Setup executable under `release` |
+| macOS Intel or Apple Silicon | `python packaging/build.py` then `bash packaging/macos.sh` on the target architecture | PKG under `release` |
+| Linux amd64 | `python packaging/build.py` then `bash packaging/linux.sh` on a Debian-based build host with `dpkg-deb` | DEB under `release` |
+
+Check the version inside each package and verify its SHA256 checksum against the file included with that CI artifact. Check installed startup on the target operating system before publishing. Code signing and macOS notarization require separate credentials and procedures.
+
+Earlier development and testing notes are historical records. They describe the version named in each file.

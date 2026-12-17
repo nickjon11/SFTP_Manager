@@ -29,6 +29,8 @@ jobs:
             /requirements.txt
             /app_source/
             /docker-sftp-server/
+            /compose.yaml
+            /docker-backup/
             /installer/
             /packaging/
             /tests/
@@ -67,6 +69,9 @@ jobs:
           python -m pip install --upgrade pyinstaller-hooks-contrib
           python -c "import sys; sys.path.insert(0, 'app_source'); import sftp_manager.app; from cryptography.hazmat.bindings import _rust"
           python -m unittest discover -s tests
+      - name: Verify SFTP, backups and persistence with Docker Compose
+        if: runner.os == 'Linux'
+        run: python tests/compose_smoke.py
       - run: python packaging/build.py
       - name: Prepare release directory
         shell: python
